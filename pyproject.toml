@@ -1,0 +1,170 @@
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[project]
+name = "fake-detector"
+version = "1.0.0"
+description = "Binary text classifier: absurd-fake news vs. truth (ru/en), MLOps-ready layout"
+authors = [{ name = "tg-vm-fake-detector team" }]
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = "MIT"
+keywords = ["nlp", "fake-news", "classification", "tf-idf", "scikit-learn", "mlops"]
+
+dependencies = [
+    # --- ядро пайплайна (обучение / инференс) ---
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+    # --- предобработка текста ---
+    "nltk>=3.8",
+    "pymorphy3>=2.0",
+    "pymorphy3-dicts-ru>=2.4",
+    # --- отчётность / визуализация ---
+    "matplotlib>=3.8",
+    # --- подготовка датасета (перевод EN->RU, NLI-фильтрация) ---
+    #         тяжёлые: ставится отдельной командой `poetry install --with dataset`
+    "tqdm>=4.66",
+]
+
+# ── Необязательные группы зависимостей ──────────────────────────────────────
+#   poetry install --with dataset    → перевод EN->RU + NLI-фильтрация
+#   poetry install --with serve      → REST-сервис инференса
+[project.optional-dependencies]
+dataset = [
+    "torch>=2.2",
+    "transformers>=4.40",
+    "sentencepiece>=0.2",
+]
+serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+
+[project.scripts]
+fake-detector = "fake_detector.cli:main"
+
+[tool.poetry]
+requires-poetry = ">=2.0"
+packages = [{ include = "fake_detector", from = "src" }]
+
+[tool.poetry.group.dev.dependencies]
+# --- качество кода ---
+ruff = ">=0.6"
+pre-commit = ">=3.7"
+# --- тесты ---
+pytest = ">=8.2"
+pytest-cov = ">=5.0"
+# --- ноутбуки ---
+jupyterlab = ">=4.2"
+ipykernel = ">=6.29"
+nbconvert = ">=7.14"
+nbformat = ">=5.10"
+
+[tool.poetry.group.experiment.dependencies]
+# Запасные зависимости для экспериментов из trainer.ipynb (не нужны в prod).
+xgboost = ">=2.0"
+seaborn = ">=0.13"
+plotly = ">=5.20"
+wordcloud = ">=1.9"
+
+# ============================================================================
+# Ruff — линтер + импорт sorter
+# ============================================================================
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["code/*.ipynb", "data"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "A",    # flake8-builtins
+    "C4",   # flake8-comprehensions
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific
+    "D",    # pydocstyle
+    "ANN",  # аннотации типов
+    "T20",  # print() в production-коде
+]
+ignore = [
+    "E501",     # длину строки контролирует black
+    "D203",     # конфликт с D211 (нет пустой строки перед class docstring)
+    "D213",     # конфликт с D212
+    "ANN401",   # Any допустим в *args/**kwargs сигнатурах
+    "COM812",   # конфликт с black (запятые)
+    "ISC001",   # конфликт с black (неявная конкатенация)
+    "T201",     # print() нужен в CLI-скриптах и ноутбуках — глушим осознанно
+    # Проект русскоязычный: RUF001/RUF002 ругаются на каждую букву,
+    # которую можно спутать с латинской. Это ложные срабатывания.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # Имена X_train / X_test / C — стандартная нотация ML,
+    # менять её на x_train в ущерб читаемости не хочется.
+    "N803",
+    "N806",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# В тестах не нужны docstring-ритуалы и аннотации фикстур pytest.
+"tests/*" = ["D100", "D101", "D102", "D103", "D105", "D107", "ANN001", "ANN201"]
+"scripts/*" = ["T201"]
+"src/fake_detector/cli.py" = ["T201"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["fake_detector"]
+
+# ============================================================================
+# Black — форматтер (используется вместе с ruff-lint, не ruff-format)
+# ============================================================================
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+(
+  code/
+  | data/
+  | \.venv/
+)
+'''
+
+# ============================================================================
+# Pytest
+# ============================================================================
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: долгие тесты (обучение модели)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::FutureWarning",
+]
+
+# ============================================================================
+# Coverage
+# ============================================================================
+[tool.coverage.run]
+source = ["src/fake_detector"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

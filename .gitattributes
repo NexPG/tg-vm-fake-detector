@@ -1,0 +1,30 @@
+# Единый стиль переводов строк для всей команды.
+#
+# `text=auto`      — Git сам определяет бинарный файл и не трогает его.
+# `eol=lf`         — в рабочей копии всегда LF, независимо от настроек
+#                    конкретной машины (на Windows, где по умолчанию CRLF).
+# `eol=crlf`       — для .bat/.cmd, которые без CRLF не запускаются в Windows.
+# `-text`          — бинарные файлы (модель, картинки) не обрабатываются.
+
+* text=auto eol=lf
+
+# Windows-специфичные скрипты
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Данные и артефакты — бинарные/предсгенерированные
+*.joblib binary
+*.png binary
+*.jpg binary
+*.pdf binary
+
+# Jupyter-ноутбуки: JSON, поэтому нужен явный eol, иначе Windows
+# перепишет файл целиком в CRLF и diff станет нечитаемым
+*.ipynb text eol=lf
+
+# Документация
+*.md text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
