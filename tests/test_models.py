@@ -106,11 +106,11 @@ def test_wilson_interval_matches_notebook() -> None:
     """Значения совпадают с расчётом из final_model.ipynb.
 
     Регрессия на подмену аргументов: раньше функция делила «долю» на
-    размер выборки ещё раз и выдавала [0.000, 0.000] вместо [0.744, 0.758].
+    размер выборки ещё раз и выдавала [0.000, 0.000] вместо [0.744, 0.759].
     """
-    low, high = wilson_interval(0.7511, 13_580)
+    low, high = wilson_interval(0.7518, 13_401)
     assert round(low, 3) == 0.744
-    assert round(high, 3) == 0.758
+    assert round(high, 3) == 0.759
 
 
 def test_wilson_rejects_out_of_range() -> None:

@@ -24,7 +24,7 @@ import pandas as pd
 
 from fake_detector.config import VAL_SIZE, Settings, get_settings
 from fake_detector.data.cleaning import TextCleaner
-from fake_detector.data.datasets import load_dataset
+from fake_detector.data.datasets import load_dataset, make_stratum
 from fake_detector.features.vectorizer import FeatureBundle
 from fake_detector.models.estimator import build_classifier, get_scores
 from fake_detector.models.evaluate import (
@@ -71,6 +71,38 @@ class TrainingResult:
         return self.report.metrics.macro_f1
 
 
+def _grouped_holdout(
+    frame: pd.DataFrame, *, val_size: float, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Делит train на fit/val без утечки похожих текстов.
+
+    Группа — ``text_clean``: если две строки совпали после очистки, они
+    остаются в одной части. Только на этой val-части подбирается порог,
+    поэтому тест не участвует в настройке.
+
+    Args:
+        frame: Обучающая выборка с колонками ``text_clean``, ``label``,
+            ``source``.
+        val_size: Желаемая доля валидации.
+        seed: Seed для воспроизводимости.
+
+    Returns:
+        Кортеж ``(fit, val)`` с перезапущенными индексами.
+    """
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    n_splits = max(2, round(1 / max(val_size, 1e-9)))
+    splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    groups = frame["text_clean"] if "text_clean" in frame else frame["text"]
+    fit_idx, val_idx = next(
+        iter(splitter.split(frame, make_stratum(frame), groups=groups))
+    )
+    return (
+        frame.iloc[fit_idx].reset_index(drop=True),
+        frame.iloc[val_idx].reset_index(drop=True),
+    )
+
+
 def train_model(
     *,
     settings: Settings | None = None,
@@ -94,8 +126,6 @@ def train_model(
     Raises:
         FileNotFoundError: Если файлы датасета не найдены.
     """
-    from sklearn.model_selection import train_test_split
-
     settings = settings or get_settings()
     cleaner = TextCleaner()
 
@@ -103,13 +133,8 @@ def train_model(
     test = load_dataset(settings.test_path, cleaner=cleaner)
     logger.info("train=%d, test=%d", len(train), len(test))
 
-    # ── Шаг 1. Подбор порога на валидации ──────────────────────────────────
-    fit_df, val_df = train_test_split(
-        train,
-        test_size=val_size,
-        stratify=train["label"],
-        random_state=settings.seed,
-    )
+    # ── Шаг 1. Подбор порога на групповой валидации ────────────────────────
+    fit_df, val_df = _grouped_holdout(train, val_size=val_size, seed=settings.seed)
 
     val_features, X_fit = FeatureBundle.build(fit_df["text_clean"].tolist())
     X_val = val_features.transform(val_df["text_clean"].tolist())
@@ -217,6 +242,9 @@ def run_benchmark(
     одинаковым train/test, поэтому разница в метриках объясняется только
     архитектурой модели и подбором гиперпараметров.
 
+    Порог для каждой модели подбирается на групповой валидации внутри train;
+    тест используется только для итоговой оценки, а не для настройки.
+
     Args:
         settings: Настройки путей.
         model_names: Какие модели сравнивать.
@@ -229,6 +257,10 @@ def run_benchmark(
     train = load_dataset(settings.train_path, cleaner=cleaner)
     test = load_dataset(settings.test_path, cleaner=cleaner)
 
+    fit_df, val_df = _grouped_holdout(train, val_size=VAL_SIZE, seed=settings.seed)
+    val_bundle, X_fit = FeatureBundle.build(fit_df["text_clean"].tolist())
+    X_val = val_bundle.transform(val_df["text_clean"].tolist())
+
     bundle, X_train = FeatureBundle.build(train["text_clean"].tolist())
     X_test = bundle.transform(test["text_clean"].tolist())
 
@@ -237,12 +269,23 @@ def run_benchmark(
         classifier = build_classifier(
             name, C=settings.best_c, random_state=settings.seed
         )
+        classifier.fit(X_fit, fit_df["label"])
+        threshold_result = best_threshold_by_accuracy(
+            val_df["label"], get_scores(classifier, X_val)
+        )
+
         classifier.fit(X_train, train["label"])
         scores = get_scores(classifier, X_test)
-        threshold = best_threshold_by_accuracy(test["label"], scores).threshold
-        predictions = (scores >= threshold).astype(int)
+        predictions = (scores >= threshold_result.threshold).astype(int)
         metrics = evaluate(test["label"], predictions, with_ci=False)
-        rows.append({"model": name, **metrics.to_dict()})
+        rows.append(
+            {
+                "model": name,
+                "threshold": threshold_result.threshold,
+                "val_accuracy": threshold_result.accuracy,
+                **metrics.to_dict(),
+            }
+        )
 
     return (
         pd.DataFrame(rows)

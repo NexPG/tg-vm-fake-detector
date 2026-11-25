@@ -14,6 +14,19 @@ from fake_detector.data.datasets import (
     split_train_test,
 )
 
+WORDS = [
+    "весна",
+    "лето",
+    "осень",
+    "зима",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота",
+]
+
 
 @pytest.fixture
 def sample_frame() -> pd.DataFrame:
@@ -21,13 +34,15 @@ def sample_frame() -> pd.DataFrame:
 
     Returns:
         DataFrame с 40 строками, 4 источниками и сбалансированными метками.
+        Каждый текст уникален и после очистки (числа очистка выбрасывает,
+        поэтому в тексте стоят разные слова, а не номера).
     """
     rows = []
     for source in ["a", "b", "c", "d"]:
-        for index in range(10):
+        for index, word in enumerate(WORDS):
             rows.append(
                 {
-                    "text": f"источник {source} сообщает новость номер {index} про событие",
+                    "text": f"источник {source} сообщает новость {word} про событие",
                     "label": index % 2,
                     "source": source,
                 }
@@ -91,6 +106,13 @@ def test_split_keeps_all_sources(sample_frame: pd.DataFrame) -> None:
     """Стратификация не даёт источнику целиком уйти в одну выборку."""
     train, test = split_train_test(sample_frame)
     assert set(train["source"]) == set(test["source"]) == {"a", "b", "c", "d"}
+
+
+def test_split_does_not_leak_duplicate_texts(sample_frame: pd.DataFrame) -> None:
+    """Одинаковые тексты не попадают одновременно в train и test."""
+    frame = pd.concat([sample_frame, sample_frame], ignore_index=True)
+    train, test = split_train_test(frame)
+    assert not (set(train["text"]) & set(test["text"]))
 
 
 def test_split_drops_short_texts(sample_frame: pd.DataFrame) -> None:
