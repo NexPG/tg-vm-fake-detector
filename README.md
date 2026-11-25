@@ -1,7 +1,8 @@
 # tg-vm-fake-detector
 
 Бинарный классификатор текста: **абсурдный фейк (1) или правда (0)**.
-Русский и английский языки, ML-подход на TF-IDF + LinearSVC.
+Русский и английский языки. Финальная конфигурация — взвешенный ансамбль
+TF-IDF + `LinearSVC` (0.85) и `GRU` (0.15); production-артефакт — `LinearSVC`.
 
 ---
 
@@ -9,11 +10,16 @@
 
 | Метрика | Значение |
 |---|---|
-| Accuracy | **0.751** (95 % ДИ `[0.744, 0.758]`) |
-| Macro F1 | **0.744** |
-| Precision / Recall / F1 (фейк) | 0.731 / 0.676 / 0.702 |
-| Precision / Recall / F1 (правда) | 0.765 / 0.809 / 0.786 |
-| Размер выборки | 13 580 примеров |
+| Accuracy | **0.752** (95 % ДИ `[0.744, 0.759]`) |
+| Macro F1 | **0.746** |
+| Precision / Recall / F1 (фейк) | 0.715 / 0.698 / 0.706 |
+| Precision / Recall / F1 (правда) | 0.778 / 0.792 / 0.785 |
+| Размер выборки | 13 401 пример |
+| Пересечение `text_clean` train/test | **0** (в v1.0.0 было 276) |
+
+Оценка честная: дубли удалены из всего корпуса, разбиение групповое
+(`StratifiedGroupKFold` по стратам `label × source`, группы `text_clean`),
+порог и веса ансамбля выбраны на OOF, тест открывался один раз.
 
 Подробный разбор, включая провалы по доменам, — в [`model_card.md`](model_card.md).
 
@@ -26,10 +32,10 @@
 poetry install
 
 # 2. Обучить модель (≈ 4 минуты на CPU)
-poetry run python -m fake_detector.cli train --version 1.0.0
+poetry run python -m fake_detector.cli train --version 2.0.0
 
 # 3. Выкатить в production
-poetry run python -m fake_detector.cli registry promote 1.0.0
+poetry run python -m fake_detector.cli registry promote 2.0.0
 
 # 4. Классифицировать текст
 poetry run python -m fake_detector.cli predict "Учёные изобрели таблетку от сарказма"
@@ -56,6 +62,7 @@ poetry install --with dataset
 │   │   └── vectorizer.py       #   TF-IDF: словные + символьные n-граммы
 │   ├── models/
 │   │   ├── estimator.py        #   Фабрика моделей, получение скоров
+│   │   ├── neural.py           #   CNN и GRU для сравнения и ансамбля
 │   │   ├── thresholds.py       #   Подбор порога классификации
 │   │   ├── evaluate.py         #   Метрики, ДИ Уилсона, отчёт по доменам
 │   │   └── predictor.py        #   Инференс: сохранение, загрузка, explain
@@ -63,11 +70,11 @@ poetry install --with dataset
 │   ├── registry.py             # Версионирование моделей
 │   └── cli.py                  # Командный интерфейс
 │
-├── tests/                      # 77 тестов (pytest)
+├── tests/                      # 79 тестов (pytest)
 ├── code/                       # Исходные ноутбуки (EDA, trainer)
 ├── data/
 │   ├── raw_datasets/           #   Сырые выгрузки (в git не попадают)
-│   └── prepared_datasets/      #   final_train.csv, final_test.csv
+│   └── prepared_datasets/      #   full_dataset.csv → дедупликация → final_*
 ├── artifacts/                  # Обученные модели и метаданные
 │
 ├── pyproject.toml              # Poetry + настройки ruff/black/pytest
@@ -87,7 +94,7 @@ poetry install --with dataset
 
 ```bash
 # Обучение
-python -m fake_detector.cli train --version 1.1.0
+python -m fake_detector.cli train --version 2.0.0
 python -m fake_detector.cli train --model cnb --version cnb-1.0.0
 python -m fake_detector.cli train --promote          # сразу в production
 
@@ -102,7 +109,7 @@ python -m fake_detector.cli benchmark --models svm cnb lr sgd
 
 # Управление версиями
 python -m fake_detector.cli registry list
-python -m fake_detector.cli registry promote 1.1.0
+python -m fake_detector.cli registry promote 2.0.0
 python -m fake_detector.cli registry rollback
 ```
 
@@ -141,8 +148,10 @@ pre-commit run --all-files
 
 | Ноутбук | Содержание |
 |---|---|
-| `code/EDA_ru.ipynb` | Сборка русской части датасета (5 источников) |
-| `code/EDA_en.ipynb` | Сборка английской части датасета (4 источника) |
-| `code/prepare_full_dataset.ipynb` | Перевод EN→RU, фильтрация тем, стратифицированное разбиение |
-| `code/trainer.ipynb` | Сравнение 5 моделей, подбор гиперпараметров, ансамбль |
-| `code/final_model.ipynb` | **Финальная модель**: LinearSVC + подбор порога + метрики |
+| `code/EDA_ru.ipynb` | Исторический EDA русской части (нужны утраченные сырые файлы) |
+| `code/EDA_en.ipynb` | Исторический EDA английской части (нужны утраченные сырые файлы) |
+| `code/prepare_full_dataset.ipynb` | **Данные**: сборка полного корпуса, качество, дедупликация, групповой split |
+| `code/trainer.ipynb` | Сравнение 6 моделей (4 линейные + CNN + GRU), подбор гиперпараметров, ансамбль |
+| `code/final_model.ipynb` | **Финальная модель**: проверка утечки, метрики, матрица ошибок, разбор ошибок |
+
+Порядок запуска: `prepare_full_dataset.ipynb` → `trainer.ipynb` → `final_model.ipynb`.

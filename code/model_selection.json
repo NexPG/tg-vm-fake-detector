@@ -1,0 +1,97 @@
+{
+  "version": "2.0.0",
+  "created_by": "code/trainer.ipynb",
+  "seed": 42,
+  "dataset": {
+    "train_rows": 53603,
+    "train_unique_texts": 53603,
+    "folds": 3,
+    "stratified_by": "label|source",
+    "group_key": "text_clean"
+  },
+  "protocol": {
+    "hyperparameter_search": "HalvingGridSearchCV, inner StratifiedGroupKFold, ROC-AUC",
+    "threshold_source": "pooled OOF train",
+    "test_used": false,
+    "ensemble_weight_grid": "simplex step 0.05",
+    "ensemble_min_gain_pp": 0.2
+  },
+  "oof": {
+    "cnb": {
+      "threshold": 0.6678977965585761,
+      "accuracy": 0.7353879447045875,
+      "macro_f1": 0.7272681080822869,
+      "f1_fake": 0.680209225774451,
+      "auc": 0.8113867325676934
+    },
+    "svm": {
+      "threshold": 0.08179410582747756,
+      "accuracy": 0.7456858757905341,
+      "macro_f1": 0.7378820395782385,
+      "f1_fake": 0.6926545520133471,
+      "auc": 0.8195607474215335
+    },
+    "lr": {
+      "threshold": 0.5528568825627643,
+      "accuracy": 0.7449769602447625,
+      "macro_f1": 0.7371513703810535,
+      "f1_fake": 0.6917978085403796,
+      "auc": 0.8194943381468006
+    },
+    "sgd": {
+      "threshold": 0.5355504206252106,
+      "accuracy": 0.7433352610861332,
+      "macro_f1": 0.735459294345467,
+      "f1_fake": 0.689813771024034,
+      "auc": 0.8168671835978605
+    },
+    "cnn": {
+      "threshold": 0.5280497002601623,
+      "accuracy": 0.6926664552357145,
+      "macro_f1": 0.6808337987226936,
+      "f1_fake": 0.6193798807818492,
+      "auc": 0.7553659139092399
+    },
+    "rnn": {
+      "threshold": 0.4735490131378174,
+      "accuracy": 0.7053150010260619,
+      "macro_f1": 0.6939693264916638,
+      "f1_fake": 0.6350445912850607,
+      "auc": 0.7699062956444664
+    }
+  },
+  "params": {
+    "cnb": {
+      "alpha": 0.1519911082952933
+    },
+    "svm": {
+      "C": 0.12328467394420659
+    },
+    "lr": {
+      "C": 1.5199110829529332
+    },
+    "sgd": {
+      "alpha": 0.00043287612810830614
+    }
+  },
+  "nn_epochs": {
+    "cnn": 8,
+    "rnn": 7
+  },
+  "final": {
+    "kind": "ensemble",
+    "components": [
+      "svm",
+      "cnn",
+      "rnn"
+    ],
+    "weights": [
+      0.85,
+      0.0,
+      0.15
+    ],
+    "threshold": 0.184,
+    "oof_accuracy": 0.7481,
+    "reason": "Ансамбль дал +0.24 п.п. к OOF accuracy при требуемых +0.2 п.п."
+  }
+}

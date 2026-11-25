@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "fake-detector"
-version = "1.0.0"
+version = "2.0.0"
 description = "Binary text classifier: absurd-fake news vs. truth (ru/en), MLOps-ready layout"
 authors = [{ name = "tg-vm-fake-detector team" }]
 readme = "README.md"

@@ -12,9 +12,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 
 from fake_detector.config import RANDOM_STATE, TRAIN_RATIO
+from fake_detector.data.cleaning import clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -321,10 +322,12 @@ def split_train_test(
     train_ratio: float = TRAIN_RATIO,
     random_state: int = RANDOM_STATE,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Делит датасет на train/test со стратификацией по метке и источнику.
+    """Делит датасет на train/test без утечки похожих текстов.
 
-    Дополнительно выкидываются тексты короче трёх слов — на них модель
-    выучивается, но они бесполезны в проде.
+    Разбиение групповое: ключ группы — ``text_clean``. Строки, которые после
+    очистки совпали, всегда попадают в одну выборку. Дополнительно
+    выкидываются тексты короче трёх слов — на них модель выучивается, но они
+    бесполезны в проде.
 
     Args:
         frame: Исходный DataFrame.
@@ -333,6 +336,9 @@ def split_train_test(
 
     Returns:
         Кортеж ``(train, test)`` с перезапущенными индексами.
+
+    Raises:
+        ValueError: Если после фильтрации не хватает групп для разбиения.
     """
     working = frame.copy()
     word_counts = working["text"].fillna("").astype(str).map(count_words)
@@ -340,20 +346,43 @@ def split_train_test(
     logger.info("Удалено строк с <= 3 словами: %d", int(too_short.sum()))
     working = working.loc[~too_short].reset_index(drop=True)
 
+    # Группа = очищенный текст: именно по нему в v1.0.0 возникала утечка.
+    working["_group"] = working["text"].map(clean_text)
+    working = working[working["_group"].str.len() > 0].reset_index(drop=True)
+
     stratum = make_stratum(working)
-    train, test = train_test_split(
-        working,
-        test_size=1 - train_ratio,
-        stratify=stratum,
-        random_state=random_state,
+    n_splits = max(2, round(1 / max(1 - train_ratio, 1e-9)))
+    groups = working["_group"].nunique()
+    if groups < n_splits:
+        raise ValueError(
+            f"Для {n_splits}-фолдового разбиения нужно минимум {n_splits} групп, "
+            f"а в датасете их {groups}"
+        )
+
+    splitter = StratifiedGroupKFold(
+        n_splits=n_splits, shuffle=True, random_state=random_state
     )
+    train_idx, test_idx = next(
+        iter(splitter.split(working, stratum, groups=working["_group"]))
+    )
+
+    train = working.iloc[train_idx].drop(columns=["_group"]).reset_index(drop=True)
+    test = working.iloc[test_idx].drop(columns=["_group"]).reset_index(drop=True)
+
+    train_groups = set(working["_group"].iloc[train_idx])
+    test_groups = set(working["_group"].iloc[test_idx])
+    overlap = train_groups & test_groups
+    if overlap:  # pragma: no cover - защита от будущих правок
+        raise AssertionError(f"Группы пересекаются: {len(overlap)}")
+
     logger.info(
-        "Разбиение: train=%d (%.2f%%), test=%d",
+        "Разбиение: train=%d (%.2f%%), test=%d, групп в обеих частях: %d",
         len(train),
         100 * len(train) / len(working),
         len(test),
+        len(overlap),
     )
-    return train.reset_index(drop=True), test.reset_index(drop=True)
+    return train, test
 
 
 def load_dataset(path: str | Path, cleaner=None) -> pd.DataFrame:
