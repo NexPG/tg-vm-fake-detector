@@ -356,7 +356,7 @@ for word, weight in predictor.explain(result.text, top_n=5):
 | `artifacts/fake_news_detector_2.0.0.joblib` | Модель (SVC + векторизаторы + порог) |
 | `artifacts/fake_news_detector_2.0.0.meta.json` | Метрики версии, дата, seed |
 | `artifacts/production.json` | Указатель на активную production-версию |
-| `code/model_selection.json` | Выбранная конфигурация ансамбля, веса, порог, OOF-метрики |
+| `configs/model_selection.json` | Выбранная конфигурация ансамбля, веса, порог, OOF-метрики |
 
 Воспроизвести:
 

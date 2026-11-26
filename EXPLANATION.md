@@ -208,9 +208,9 @@ StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
 
 ---
 
-## 4. Ответ на замечание преподавателя
+## 4. Контроль утечки: что добавлено
 
-До исправления: 276 из 13 580 тестовых строк совпадали с train по
+В версии 1.0.0: 276 из 13 580 тестовых строк совпадали с train по
 `text_clean`; accuracy на остальных 13 304 строках — **0.7489**, ниже 75 %.
 
 Что сделано:
@@ -221,7 +221,8 @@ StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
 3. Остаток поделён `StratifiedGroupKFold` по стратам `label × source`
    с группами `text_clean`.
 
-Проверка стоит в `code/final_model.ipynb` сразу после загрузки train/test:
+В `code/final_model.ipynb` сразу после загрузки train/test добавлена
+проверка: считаем `text_clean` у обоих файлов.
 
 ```python
 overlap = test["text_clean"].isin(train["text_clean"])
@@ -413,7 +414,7 @@ python -m fake_detector.cli train --version 2.0.0 --promote
 - `data/prepared_datasets/full_dataset.csv` — объединённый корпус;
 - `data/prepared_datasets/full_dataset_dedup.csv` — после дедупликации;
 - `data/prepared_datasets/final_{train,test}.csv` — итоговое разбиение;
-- `code/model_selection.json` — выбранная конфигурация, веса, порог, OOF;
+- `configs/model_selection.json` — выбранная конфигурация, веса, порог, OOF;
 - `reports/final_metrics.json` — метрики теста;
 - `artifacts/fake_news_detector_2.0.0.*` — production-модель и метаданные.
 
@@ -425,7 +426,7 @@ python -m fake_detector.cli train --version 2.0.0 --promote
 |---|---|---|
 | Предобработка (5) | `TextCleaner`: HTML, лемматизация, стоп-слова с сохранением отрицаний, детерминированность | `prepare_full_dataset.ipynb`, `src/.../cleaning.py` |
 | Accuracy ≥ 75 % (3) | **0.7518** на честном тесте, пересечение 0 | `final_model.ipynb`, `reports/final_metrics.json` |
-| Ансамбль (доп. 5) | SVM + GRU, веса 0.85/0.15 на OOF, CNN вес 0 | `trainer.ipynb`, `code/model_selection.json` |
+| Ансамбль (доп. 5) | SVM + GRU, веса 0.85/0.15 на OOF, CNN вес 0 | `trainer.ipynb`, `configs/model_selection.json` |
 | Обработка после классификации (10) | Разбор 3 326 ошибок: типы, домены, длина, уверенность, слова-триггеры, примеры, план действий | `final_model.ipynb`, раздел 6 этого отчёта |
 | Обоснование метода (5) | Сравнение 6 моделей, выбор LinearSVC, компромисс с ансамблем | разделы 3.4 и 7 |
 

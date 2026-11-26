@@ -76,6 +76,7 @@ poetry install --with dataset
 │   ├── raw_datasets/           #   Сырые выгрузки (в git не попадают)
 │   └── prepared_datasets/      #   full_dataset.csv → дедупликация → final_*
 ├── artifacts/                  # Обученные модели и метаданные
+├── configs/                    # model_selection.json — выбор модели и весов
 │
 ├── pyproject.toml              # Poetry + настройки ruff/black/pytest
 ├── .pre-commit-config.yaml     # Хуки качества кода
