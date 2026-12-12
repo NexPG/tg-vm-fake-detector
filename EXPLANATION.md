@@ -155,9 +155,9 @@ max_len 48, batch 32, AdamW, lr 3e-5, 3 эпохи, early stopping по macro-F1
 
 - Модель: Vosk Small Russian (ONNX, `sherpa-onnx`), WER ≈ 9.8.
 - Аудио: `demo/asr_fake.mp3` и `demo/asr_real.mp3`.
-- Расшифровки: `demo/asr_fake.txt` («учёные изобрели таблетку от сарказма
-  а инопланетяне потребовали гражданства») и `demo/asr_real.txt`
-  («центральный банк сохранил ключевую ставку на прежнем уровне»).
+- Расшифровки: `demo/asr_fake.txt` («минздрав разрешил лечить простуду
+  мороженым») и `demo/asr_real.txt` («центральный банк сохранил ключевую
+  ставку на прежнем уровне»).
 - Проверить без бота: `python scripts/transcribe.py demo/asr_fake.mp3`.
 - Декодирование OGG/Opus/MP3/WAV — PyAV, внешний ffmpeg не нужен.
 
