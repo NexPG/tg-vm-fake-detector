@@ -138,6 +138,7 @@ class ClassifyService:
         transcriber: Any = None,
         translator: Any = None,
         detector: Any = None,
+        describer: Any = None,
     ) -> None:
         """Собирает сервис из готовых компонентов.
 
@@ -148,12 +149,14 @@ class ClassifyService:
             translator: Объект с методом ``translate(text) -> str``.
             detector: Функция определения языка; по умолчанию
                 :func:`fake_detector.language.detect_language`.
+            describer: Объект с методом ``describe(image, mime_type) -> str``.
         """
         self.classifier = classifier
         self.gate = gate
         self.transcriber = transcriber
         self.translator = translator
         self.detector = detector or detect_language
+        self.describer = describer
 
     # ── Текст ───────────────────────────────────────────────────────────────
     def classify_text(self, text: str) -> dict[str, object]:
@@ -258,6 +261,40 @@ class ClassifyService:
         result["transcript"] = transcript
         return result
 
+    # ── Изображение ─────────────────────────────────────────────────────────
+    def classify_image(
+        self, image: bytes, mime_type: str = "image/jpeg"
+    ) -> dict[str, object]:
+        """Описывает изображение LLM и классифицирует описание.
+
+        Args:
+            image: Байты изображения.
+            mime_type: MIME-тип изображения.
+
+        Returns:
+            Словарь ответа с полем ``image_description``.
+        """
+        if self.describer is None:
+            return {
+                "status": "vision_unavailable",
+                "reason": (
+                    "Описание изображений не настроено: добавьте "
+                    "OPENCODE_API_KEY в .env."
+                ),
+            }
+        try:
+            description = self.describer.describe(image, mime_type)
+        except (RuntimeError, ValueError) as error:
+            return {"status": "vision_error", "reason": str(error)}
+        if not description:
+            return {
+                "status": "vision_empty",
+                "reason": "Модель не смогла описать изображение.",
+            }
+        result = self.classify_text(description)
+        result["image_description"] = description
+        return result
+
 
 def build_service(settings: Settings | None = None) -> ClassifyService:
     """Собирает сервис из переменных окружения.
@@ -266,7 +303,8 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         ``FAKE_DETECTOR_MODEL_KIND`` — ``transformer`` (по умолчанию) или ``svc``;
         ``FAKE_DETECTOR_GATE`` — ``0``, чтобы отключить гейт;
         ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание;
-        ``FAKE_DETECTOR_TRANSLATOR`` — ``0``, чтобы отключить перевод EN→RU.
+        ``FAKE_DETECTOR_TRANSLATOR`` — ``0``, чтобы отключить перевод EN→RU;
+        ``FAKE_DETECTOR_VISION`` — ``0``, чтобы отключить описание изображений.
 
     Args:
         settings: Настройки путей.
@@ -304,16 +342,27 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
 
         translator = OpusTranslator()
 
+    describer = None
+    if os.getenv("FAKE_DETECTOR_VISION", "1") != "0":
+        from fake_detector.vision import OpenCodeVisionDescriber
+
+        try:
+            describer = OpenCodeVisionDescriber()
+        except RuntimeError as error:
+            logger.warning("Описание изображений отключено: %s", error)
+
     logger.info(
-        "Сервис собран: модель=%s, гейт=%s, asr=%s, переводчик=%s",
+        "Сервис собран: модель=%s, гейт=%s, asr=%s, переводчик=%s, vision=%s",
         classifier.name,
         gate is not None,
         transcriber is not None,
         translator is not None,
+        describer is not None,
     )
     return ClassifyService(
         classifier,
         gate=gate,
         transcriber=transcriber,
         translator=translator,
+        describer=describer,
     )

@@ -17,6 +17,11 @@ import os
 import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message
+from dotenv import load_dotenv
+
+from fake_detector.config import PROJECT_ROOT
+
+load_dotenv(PROJECT_ROOT / ".env")
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +47,12 @@ def format_answer(payload: dict[str, object]) -> str:
         return str(payload.get("reason") or "Не удалось перевести текст.")
     if status == "empty_transcript":
         return "Не удалось распознать речь. Пришлите текст."
+    if status == "vision_unavailable":
+        return "Описание изображений недоступно: не настроен OpenCode."
+    if status == "vision_error":
+        return str(payload.get("reason") or "Не удалось описать изображение.")
+    if status == "vision_empty":
+        return "Не удалось получить описание изображения."
 
     label = "фейк" if payload.get("class_name") == "fake" else "правда"
     confidence = payload.get("confidence")
@@ -53,6 +64,9 @@ def format_answer(payload: dict[str, object]) -> str:
     transcript = payload.get("transcript")
     if transcript:
         lines.append(f"Расшифровка: {transcript}")
+    description = payload.get("image_description")
+    if description:
+        lines.append(f"Описание: {description[:600]}")
     lines.append("")
     lines.append(DISCLAIMER)
     return "\n".join(lines)
@@ -75,6 +89,16 @@ async def request_audio(client: httpx.AsyncClient, audio: bytes) -> dict[str, ob
     return response.json()
 
 
+async def request_image(client: httpx.AsyncClient, image: bytes) -> dict[str, object]:
+    """Отправляет изображение на сервер."""
+    response = await client.post(
+        f"{SERVER_URL}/classify",
+        files={"file": ("photo.jpg", image, "image/jpeg")},
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def build_dispatcher() -> Dispatcher:
     """Собирает диспетчер и обработчики."""
     dispatcher = Dispatcher()
@@ -82,8 +106,8 @@ def build_dispatcher() -> Dispatcher:
     @dispatcher.message(F.text == "/start")
     async def start(message: Message) -> None:
         await message.answer(
-            "Пришлите текст или голосовое сообщение — я оценю, "
-            "похоже ли оно на фейк.\n\n" + DISCLAIMER
+            "Пришлите текст, голосовое или картинку — я оценю, "
+            "похоже ли это на фейк.\n\n" + DISCLAIMER
         )
 
     @dispatcher.message(F.text)
@@ -109,6 +133,26 @@ def build_dispatcher() -> Dispatcher:
                 await message.answer("Голосовое слишком большое.")
             else:
                 await message.answer("Не удалось обработать голосовое.")
+            return
+        except httpx.HTTPError:
+            await message.answer("Сервер недоступен, попробуйте позже.")
+            return
+        await message.answer(format_answer(payload))
+
+    @dispatcher.message(F.photo)
+    async def on_photo(message: Message) -> None:
+        photo = message.photo[-1]
+        file = await message.bot.get_file(photo.file_id)
+        buffer = io.BytesIO()
+        await message.bot.download_file(file.file_path, destination=buffer)
+        try:
+            async with httpx.AsyncClient(timeout=180) as client:
+                payload = await request_image(client, buffer.getvalue())
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 413:
+                await message.answer("Картинка слишком большая.")
+            else:
+                await message.answer("Не удалось обработать картинку.")
             return
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")

@@ -11,7 +11,10 @@ import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
 
 REQUIRED_MODULES = [
     "fastapi",
@@ -24,6 +27,7 @@ REQUIRED_MODULES = [
     "torch",
     "sklearn",
     "langdetect",
+    "dotenv",
 ]
 
 problems: list[str] = []
@@ -86,6 +90,18 @@ if not token:
 
 server_url = os.getenv("FAKE_DETECTOR_SERVER_URL", "http://127.0.0.1:8000")
 print("  INFO  FAKE_DETECTOR_SERVER_URL =", server_url)
+
+print("\nOpenCode vision:")
+check(bool(os.getenv("OPENCODE_API_KEY")), "OPENCODE_API_KEY задан")
+if not os.getenv("OPENCODE_API_KEY"):
+    notes.append(
+        "Без OPENCODE_API_KEY бот не сможет описывать картинки; "
+        "ключ добавляется в .env."
+    )
+print(
+    "  INFO  OPENCODE_VISION_MODEL =",
+    os.getenv("OPENCODE_VISION_MODEL", "mimo-v2.6-flash-free"),
+)
 
 print("\nИтог:")
 if problems:

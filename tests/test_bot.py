@@ -39,3 +39,23 @@ def test_blocked_answer() -> None:
         }
     )
     assert "не обсуждаем" in text
+
+
+def test_image_answer_includes_description() -> None:
+    """Ответ по картинке содержит описание."""
+    text = format_answer(
+        {
+            "status": "classified",
+            "class_name": "fake",
+            "confidence": 0.9,
+            "image_description": "На фото инопланетянин",
+        }
+    )
+    assert "Описание:" in text
+    assert "инопланетянин" in text
+
+
+def test_vision_unavailable_message() -> None:
+    """Без OpenCode бот честно сообщает об этом."""
+    text = format_answer({"status": "vision_unavailable"})
+    assert "OpenCode" in text

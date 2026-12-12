@@ -54,6 +54,13 @@ class DummyTranscriber:
         return self.text
 
 
+class DummyDescriber:
+    """Vision-заглушка."""
+
+    def describe(self, image: bytes, mime_type: str = "image/jpeg") -> str:
+        return "На фото инопланетянин"
+
+
 def test_health() -> None:
     """Health сообщает состав сервиса."""
     app = create_app(
@@ -116,3 +123,20 @@ def test_classify_requires_input() -> None:
     with TestClient(app) as client:
         response = client.post("/classify")
     assert response.status_code == 422
+
+
+def test_classify_image() -> None:
+    """Изображение описывается и классифицируется."""
+    app = create_app(
+        ClassifyService(
+            DummyClassifier(),
+            describer=DummyDescriber(),
+            detector=lambda _: "ru",
+        )
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/classify", files={"file": ("photo.jpg", b"123", "image/jpeg")}
+        )
+    assert response.status_code == 200
+    assert response.json()["image_description"] == "На фото инопланетянин"

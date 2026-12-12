@@ -31,6 +31,7 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
     group.add_argument("--audio")
+    group.add_argument("--image")
     parser.add_argument(
         "--model",
         choices=["svc", "transformer"],
@@ -51,7 +52,9 @@ def main() -> None:
             transcriber=VoskTranscriber(),
         )
 
-    if args.text is not None:
+    if args.image is not None:
+        result = service.classify_image(Path(args.image).read_bytes(), "image/jpeg")
+    elif args.text is not None:
         result = service.classify_text(args.text)
     else:
         result = service.classify_audio(Path(args.audio).read_bytes())

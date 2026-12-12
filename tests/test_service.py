@@ -61,6 +61,18 @@ class DummyTranslator:
         return self.translation
 
 
+class DummyDescriber:
+    """Vision-заглушка."""
+
+    def __init__(self, description: str) -> None:
+        self.description = description
+        self.calls: list[tuple[bytes, str]] = []
+
+    def describe(self, image: bytes, mime_type: str = "image/jpeg") -> str:
+        self.calls.append((image, mime_type))
+        return self.description
+
+
 class RecordingClassifier(DummyClassifier):
     """Классификатор, запоминающий входные тексты."""
 
@@ -175,3 +187,37 @@ def test_audio_requires_asr() -> None:
     service = ClassifyService(DummyClassifier(), detector=lambda _: "ru")
     with pytest.raises(RuntimeError, match="ASR"):
         service.classify_audio(b"audio")
+
+
+def test_image_described_and_classified() -> None:
+    """Описание изображения проходит через классификатор."""
+    classifier = RecordingClassifier()
+    describer = DummyDescriber("На фото инопланетянин требует гражданство")
+    service = ClassifyService(classifier, describer=describer, detector=lambda _: "ru")
+    result = service.classify_image(b"image", "image/jpeg")
+    assert result["status"] == "classified"
+    assert result["image_description"] == "На фото инопланетянин требует гражданство"
+    assert classifier.seen == ["На фото инопланетянин требует гражданство"]
+    assert describer.calls == [(b"image", "image/jpeg")]
+
+
+def test_image_without_describer() -> None:
+    """Без vision-клиента картинка не обрабатывается."""
+    service = ClassifyService(DummyClassifier(), detector=lambda _: "ru")
+    result = service.classify_image(b"image")
+    assert result["status"] == "vision_unavailable"
+
+
+def test_image_describer_error() -> None:
+    """Ошибка vision-провайдера возвращается как статус."""
+
+    class BrokenDescriber:
+        def describe(self, image: bytes, mime_type: str = "image/jpeg") -> str:
+            raise RuntimeError("provider down")
+
+    service = ClassifyService(
+        DummyClassifier(), describer=BrokenDescriber(), detector=lambda _: "ru"
+    )
+    result = service.classify_image(b"image")
+    assert result["status"] == "vision_error"
+    assert "provider down" in str(result["reason"])

@@ -10,8 +10,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # Репозиторий = корень, где лежит pyproject.toml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Секреты и локальные настройки: .env не коммитится, см. .env.example
+load_dotenv(PROJECT_ROOT / ".env")
 
 # ── Метки классов ───────────────────────────────────────────────────────────
 LABEL_REAL: int = 0

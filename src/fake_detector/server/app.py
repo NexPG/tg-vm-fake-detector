@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fake_detector.service import ClassifyService, build_service
 
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 
 def create_app(service: ClassifyService | None = None) -> FastAPI:
@@ -48,6 +49,7 @@ def create_app(service: ClassifyService | None = None) -> FastAPI:
             "gate": instance.gate is not None,
             "asr": instance.transcriber is not None,
             "translator": instance.translator is not None,
+            "vision": instance.describer is not None,
         }
 
     @app.post("/classify")
@@ -56,18 +58,27 @@ def create_app(service: ClassifyService | None = None) -> FastAPI:
         text: str | None = Form(default=None),
         file: UploadFile | None = File(default=None),  # noqa: B008
     ) -> dict[str, object]:
-        """Классифицирует текст или аудио.
+        """Классифицирует текст, аудио или изображение.
 
         Принимает либо поле ``text``, либо файл ``file`` (multipart).
+        Изображение сначала описывается vision-моделью OpenCode, затем
+        описание проходит обычный текстовый пайплайн.
         """
         instance = get_service(request)
         if file is not None:
             payload = await file.read()
             if not payload:
                 raise HTTPException(status_code=422, detail="Пустой файл")
-            if len(payload) > MAX_AUDIO_BYTES:
+            content_type = (file.content_type or "").lower()
+            is_image = content_type.startswith("image/")
+            limit = MAX_IMAGE_BYTES if is_image else MAX_AUDIO_BYTES
+            if len(payload) > limit:
                 raise HTTPException(status_code=413, detail="Файл слишком большой")
             try:
+                if is_image:
+                    return await run_in_threadpool(
+                        instance.classify_image, payload, content_type
+                    )
                 return await run_in_threadpool(instance.classify_audio, payload)
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
