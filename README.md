@@ -1,9 +1,10 @@
 # tg-vm-fake-detector
 
-Детектор фейковых новостей для Telegram. Принимает **текст или голосовое
-сообщение** на русском или английском, распознаёт речь, переводит английский
-на русский, отсекает политику и религию готовым гейтом и классифицирует
-текст как **фейк** или **правду**.
+Детектор фейковых новостей для Telegram. Принимает **текст, голосовое
+сообщение или картинку** на русском или английском, распознаёт речь,
+описывает изображение vision-моделью OpenCode, переводит английский на
+русский, отсекает политику и религию готовым гейтом и классифицирует текст
+как **фейк** или **правду**.
 
 В проекте три модели:
 
@@ -27,12 +28,14 @@
 ## 🧭 Как устроена система
 
 ```text
-Telegram: текст или голосовое
+Telegram: текст, голосовое или картинка
         │
         ▼
 [бот aiogram] ──HTTP──► [сервер FastAPI]
                               │
-                    голосовое → ASR (Vosk RU/EN)
+                    ├─ голосовое → ASR (Vosk RU/EN)
+                    ├─ картинка → OpenCode vision → описание
+                    └─ текст
                               │
                     язык: русский или английский?
                        ├── другой → «только ru/en»
@@ -51,6 +54,9 @@ Telegram: текст или голосовое
 - **ASR** — две модели Vosk (русская и английская, ONNX, `sherpa-onnx`);
   язык речи выбирается по уверенности распознавателей. Декодирование
   OGG/Opus через PyAV, внешний ffmpeg не нужен.
+- **Изображения** — vision-модель OpenCode описывает картинку словами,
+  дальше описание идёт по обычному текстовому пути. Провайдер и модель
+  задаются в `.env`.
 - **Гейт** — готовая модель `apanc/russian-sensitive-topics`; блокирует
   `politics` и `religion` (порог 0.25). Работает только в проде, в обучении
   не участвует.
@@ -60,10 +66,13 @@ Telegram: текст или голосовое
 ## 🚀 Быстрый старт
 
 ```bash
+# 0. Секреты: скопируйте шаблон и заполните BOT_TOKEN и OPENCODE_API_KEY
+cp .env.example .env
+
 # 1. Зависимости
 poetry install --extras "ml serve bot asr translate"
 
-# 2. Модель распознавания речи
+# 2. Модели распознавания речи (русская и английская)
 python scripts/download_vosk.py
 
 # 3. Обучение и сравнение (по желанию; артефакты уже в репозитории)
@@ -74,22 +83,27 @@ python scripts/evaluate_all.py
 python -m uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
 
 # 5. Бот (в отдельном терминале; токен — у @BotFather)
-BOT_TOKEN=... FAKE_DETECTOR_SERVER_URL=http://127.0.0.1:8000 \
-  python -m fake_detector.bot.main
+python -m fake_detector.bot.main
 ```
 
 Windows (PowerShell):
 
 ```powershell
-$env:BOT_TOKEN = "..."
-$env:FAKE_DETECTOR_SERVER_URL = "http://127.0.0.1:8000"
+Copy-Item .env.example .env
+# заполните BOT_TOKEN и OPENCODE_API_KEY в .env
 python -m fake_detector.bot.main
 ```
 
-Переменные окружения сервера:
+Переменные окружения (читаются из `.env`):
 
 | Переменная | Значение по умолчанию | Что делает |
 |---|---|---|
+| `BOT_TOKEN` | — | токен Telegram-бота |
+| `OPENCODE_API_KEY` | — | ключ OpenCode для описания картинок |
+| `OPENCODE_BASE_URL` | `https://opencode.ai/inference/openai/v1` | API OpenCode |
+| `OPENCODE_VISION_MODEL` | `mimo-v2.6-flash-free` | vision-модель для картинок |
+| `OPENCODE_TEXT_MODEL` | `iceman-free` | текстовая LLM (не для картинок) |
+| `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера для бота |
 | `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
 | `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
@@ -97,6 +111,7 @@ python -m fake_detector.bot.main
 | `FAKE_DETECTOR_ASR_EN_DIR` | `models/vosk/vosk-model-small-en` | английская ASR-модель |
 | `FAKE_DETECTOR_TRANSLATOR` | `1` | `0` — отключить перевод EN→RU |
 | `FAKE_DETECTOR_TRANSLATOR_DEVICE` | `cpu` | устройство переводчика |
+| `FAKE_DETECTOR_VISION` | `1` | `0` — отключить описание картинок |
 | `FAKE_DETECTOR_GATE_DEVICE` | `cpu` | устройство гейта |
 
 ## 📁 Структура
@@ -116,7 +131,8 @@ python -m fake_detector.bot.main
 │   ├── audio/asr.py            # Vosk RU/EN + PyAV
 │   ├── gate.py                 # гейт чувствительных тем
 │   ├── language.py             # язык текста и перевод EN→RU
-│   ├── service.py              # язык → гейт → классификатор
+│   ├── vision.py               # описание картинок через OpenCode
+│   ├── service.py              # язык/картинка → гейт → классификатор
 │   ├── server/app.py           # FastAPI
 │   ├── bot/main.py             # aiogram
 │   ├── pipeline.py             # обучение SVC
@@ -129,13 +145,11 @@ python -m fake_detector.bot.main
 ├── configs/                    # model_selection.json, карта тем гейта
 ├── artifacts/                  # SVC-артефакт, production.json
 ├── reports/                    # метрики и примеры ошибок
-├── demo/                       # аудио и расшифровки для ASR
+├── demo/                       # аудио, расшифровки, картинки для демо
 ├── models/                     # Vosk и RuBERT (в git не попадают)
 ├── tests/                      # pytest
-├── Model_BPMN.md               # место модели в процессе
-├── Model_retrain_BPMN.md       # регламент переобучения
-├── model_card.md               # карточка модели
-├── EXPLANATION.md              # отчёт по ТЗ
+├── docs/                       # model_card, EXPLANATION, BPMN
+├── .env.example                # шаблон секретов (сам .env не коммитится)
 ├── CONTRIBUTING.md             # соглашения о коммитах
 └── README.md
 ```
@@ -161,6 +175,9 @@ python scripts/evaluate_all.py
 # Распознавание речи
 python scripts/transcribe.py demo/asr_fake.mp3
 
+# Картинка (нужен OPENCODE_API_KEY)
+python scripts/demo_pipeline.py --image demo/image_example.png
+
 # Тесты и линтеры
 pytest -q
 ruff check .
@@ -183,18 +200,19 @@ black .
 
 | Файл | О чём |
 |---|---|
-| [`model_card.md`](model_card.md) | назначение, данные, метрики, ограничения |
-| [`EXPLANATION.md`](EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот |
-| [`Model_BPMN.md`](Model_BPMN.md) | место модели в процессе |
-| [`Model_retrain_BPMN.md`](Model_retrain_BPMN.md) | триггеры и регламент переобучения |
+| [`docs/model_card.md`](docs/model_card.md) | назначение, данные, метрики, ограничения |
+| [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот, картинки |
+| [`docs/Model_BPMN.md`](docs/Model_BPMN.md) | место модели в процессе |
+| [`docs/Model_retrain_BPMN.md`](docs/Model_retrain_BPMN.md) | триггеры и регламент переобучения |
+| [`docs/README.md`](docs/README.md) | индекс документации |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Conventional Commits на английском |
-| [`demo/README.md`](demo/README.md) | аудио и расшифровки для ASR |
+| [`demo/README.md`](demo/README.md) | аудио, расшифровки и картинки для демо |
 
 ## 📓 Ноутбуки
 
 | Ноутбук | Содержание |
 |---|---|
-| `code/final_project.ipynb` | итог: данные, три модели, метрики, ошибки, ASR |
+| `code/final_project.ipynb` | итог: данные, три модели, метрики, ошибки, ASR, языки |
 | `code/prepare_full_dataset.ipynb` | сборка корпуса, дедупликация, split |
 | `code/trainer.ipynb` | историческое сравнение моделей на OOF |
 | `code/final_model.ipynb` | историческая оценка ансамбля SVC+GRU |

@@ -139,7 +139,7 @@ def main() -> None:
         },
     )
     replace(
-        ROOT / "model_card.md",
+        ROOT / "docs" / "model_card.md",
         {
             "{{BOT_MODEL}}": bot_model,
             "{{BERT_VAL}}": bert_val,
@@ -149,7 +149,7 @@ def main() -> None:
         },
     )
     replace(
-        ROOT / "EXPLANATION.md",
+        ROOT / "docs" / "EXPLANATION.md",
         {
             "{{COMMIT}}": commit,
             "{{RESULTS_TABLE}}": results_table,
