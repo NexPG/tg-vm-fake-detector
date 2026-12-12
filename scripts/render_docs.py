@@ -60,16 +60,23 @@ def per_source_block(result: dict) -> str:
 
 def error_block(errors: dict) -> tuple[str, str]:
     """Таблица ошибок и краткое описание."""
-    rows = errors["examples"][:8]
+    fp = [row for row in errors["examples"] if row["type"] == "FP"][:4]
+    fn = [row for row in errors["examples"] if row["type"] == "FN"][:4]
+    rows = fp + fn
     lines = [
-        "| Тип | Текст | Источник | Истина | Прогноз | Скор |",
-        "|---|---|---|---:|---:|---:|",
+        "| Тип | Текст | Источник | Истина | Прогноз | Скор | Возможная причина |",
+        "|---|---|---|---:|---:|---:|---|",
     ]
     for row in rows:
         text = str(row["text"]).replace("|", "/")[:110]
+        reason = (
+            "сенсационная/политическая лексика"
+            if row["type"] == "FP"
+            else "мало контекста или абсурд в правдоподобном стиле"
+        )
         lines.append(
             f"| {row['type']} | «{text}» | `{row['source']}` | "
-            f"{row['true']} | {row['prediction']} | {row['score']:.3f} |"
+            f"{row['true']} | {row['prediction']} | {row['score']:.3f} | {reason} |"
         )
     first = rows[0] if rows else {}
     example = (
@@ -80,10 +87,9 @@ def error_block(errors: dict) -> tuple[str, str]:
     analysis = "\n".join(lines)
     analysis += (
         "\n\n**Возможные причины.** FP — правдивый текст с сенсационной или "
-        "политической лексикой, которую модель принимает за «фейковую»; "
-        "FN — короткий текст без контекста или тема, редко встречавшаяся "
-        "в обучении. Ошибки концентрируются у порога и в слабых доменах "
-        "(`pubhealth`, `gossipcop`)."
+        "политической лексикой; FN — короткий текст без контекста, машинный "
+        "перевод или абсурд в правдоподобном новостном стиле. Ошибки "
+        "концентрируются у порога и в слабых доменах (`pubhealth`, `gossipcop`)."
     )
     return analysis, example
 
