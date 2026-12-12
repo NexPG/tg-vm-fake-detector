@@ -134,6 +134,15 @@ pre-commit run --all-files
 
 ---
 
+## 🤝 Соглашения о коммитах
+
+Сообщения коммитов — только на английском и в формате
+[Conventional Commits](https://www.conventionalcommits.org/ru/v1.0.0/):
+`<type>(<scope>): <description>`. Полные правила и примеры —
+в [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+---
+
 ## 📚 Документация
 
 | Файл | О чём |
