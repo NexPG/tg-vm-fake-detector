@@ -1,167 +1,188 @@
 # tg-vm-fake-detector
 
-Бинарный классификатор текста: **абсурдный фейк (1) или правда (0)**.
-Русский и английский языки. Финальная конфигурация — взвешенный ансамбль
-TF-IDF + `LinearSVC` (0.85) и `GRU` (0.15); production-артефакт — `LinearSVC`.
+Детектор фейковых новостей для Telegram. Принимает **текст или голосовое
+сообщение**, распознаёт речь, отсекает политику и религию готовым гейтом и
+классифицирует текст как **фейк** или **правду**.
 
----
+В проекте три модели:
 
-## 📊 Результат на отложенной тестовой выборке
+| Семейство | Модель | Признаки |
+|---|---|---|
+| Классическая | TF-IDF + `LinearSVC` | слова 1–2 + символы 3–5 |
+| Нейросеть (PyTorch) | GRU | обучаемые эмбеддинги, 64 токена |
+| Трансформер | `DeepPavlov/rubert-base-cased` | дообучение всех весов |
 
-| Метрика | Значение |
-|---|---|
-| Accuracy | **0.752** (95 % ДИ `[0.744, 0.759]`) |
-| Macro F1 | **0.746** |
-| Precision / Recall / F1 (фейк) | 0.715 / 0.698 / 0.706 |
-| Precision / Recall / F1 (правда) | 0.778 / 0.792 / 0.785 |
-| Размер выборки | 13 401 пример |
-| Пересечение `text_clean` train/test | **0** (в v1.0.0 было 276) |
+## 📊 Результаты на отложенном тесте
 
-Оценка честная: дубли удалены из всего корпуса, разбиение групповое
-(`StratifiedGroupKFold` по стратам `label × source`, группы `text_clean`),
-порог и веса ансамбля выбраны на OOF, тест открывался один раз.
+| Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC (fake) | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| LinearSVC | 0.7517 | 0.7423 | 0.7494 | 0.7680 | 0.8254 |
+| GRU | 0.7276 | 0.7169 | 0.7249 | 0.7403 | 0.7980 |
+| RuBERT | 0.8363 | 0.8333 | 0.8365 | 0.8895 | 0.9166 |
 
-Подробный разбор, включая провалы по доменам, — в [`model_card.md`](model_card.md).
+Метрики: accuracy, macro-F1, weighted-F1, PR-AUC (положительный класс —
+`fake`), ROC-AUC. Тест — 13 401 пример, пересечение `text_clean` с train — 0.
 
----
+## 🧭 Как устроена система
+
+```text
+Telegram: текст или голосовое
+        │
+        ▼
+[бот aiogram] ──HTTP──► [сервер FastAPI]
+                              │
+                    голосовое → ASR (Vosk)
+                              │
+                    gate: политика / религия?
+                       ├── да  → «тему не обсуждаем»
+                       └── нет → классификатор
+                              │
+                    класс + уверенность
+```
+
+- **ASR** — Vosk Small Russian (ONNX, `sherpa-onnx`); декодирование OGG/Opus
+  через PyAV, внешний ffmpeg не нужен.
+- **Гейт** — готовая модель `apanc/russian-sensitive-topics`; блокирует
+  `politics` и `religion` (порог 0.25). Работает только в проде, в обучении
+  не участвует.
+- **Классификатор для бота** — **RuBERT** (выбран по валидации);
+  сравнение всех трёх моделей — на одном тесте.
 
 ## 🚀 Быстрый старт
 
 ```bash
-# 1. Установить зависимости
-poetry install
+# 1. Зависимости
+poetry install --extras "ml serve bot asr"
 
-# 2. Обучить модель (≈ 4 минуты на CPU)
-poetry run python -m fake_detector.cli train --version 2.0.0
+# 2. Модель распознавания речи
+python scripts/download_vosk.py
 
-# 3. Выкатить в production
-poetry run python -m fake_detector.cli registry promote 2.0.0
+# 3. Обучение и сравнение (по желанию; артефакты уже в репозитории)
+python scripts/train_transformer.py --search
+python scripts/evaluate_all.py
 
-# 4. Классифицировать текст
-poetry run python -m fake_detector.cli predict "Учёные изобрели таблетку от сарказма"
+# 4. Сервер
+uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
+
+# 5. Бот (в отдельном терминале; токен — у @BotFather)
+BOT_TOKEN=... FAKE_DETECTOR_SERVER_URL=http://127.0.0.1:8000 \
+  python -m fake_detector.bot.main
 ```
 
-Тяжёлые зависимости для подготовки датасета (перевод, NLI-фильтрация):
+Windows (PowerShell):
 
-```bash
-poetry install --with dataset
+```powershell
+$env:BOT_TOKEN = "..."
+$env:FAKE_DETECTOR_SERVER_URL = "http://127.0.0.1:8000"
+python -m fake_detector.bot.main
 ```
 
----
+Переменные окружения сервера:
 
-## 📁 Структура проекта
+| Переменная | Значение по умолчанию | Что делает |
+|---|---|---|
+| `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
+| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
+| `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
+| `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
+| `FAKE_DETECTOR_GATE_DEVICE` | `cpu` | устройство гейта |
 
-```
+## 📁 Структура
+
+```text
 .
-├── src/fake_detector/          # Основной пакет
-│   ├── config.py               #   Все пути и гиперпараметры в одном месте
-│   ├── data/
-│   │   ├── cleaning.py         #   Очистка текста, лемматизация, стоп-слова
-│   │   └── datasets.py         #   Чтение сырых данных, сборка, разбиение
-│   ├── features/
-│   │   └── vectorizer.py       #   TF-IDF: словные + символьные n-граммы
+├── src/fake_detector/
+│   ├── config.py               # пути, гиперпараметры, пороги
+│   ├── data/                   # очистка, сборка, grouped split
+│   ├── features/               # TF-IDF
 │   ├── models/
-│   │   ├── estimator.py        #   Фабрика моделей, получение скоров
-│   │   ├── neural.py           #   CNN и GRU для сравнения и ансамбля
-│   │   ├── thresholds.py       #   Подбор порога классификации
-│   │   ├── evaluate.py         #   Метрики, ДИ Уилсона, отчёт по доменам
-│   │   └── predictor.py        #   Инференс: сохранение, загрузка, explain
-│   ├── pipeline.py             # Сквозной пайплайн обучения
-│   ├── registry.py             # Версионирование моделей
-│   └── cli.py                  # Командный интерфейс
+│   │   ├── estimator.py        # фабрика sklearn-моделей
+│   │   ├── neural.py           # CNN и GRU на PyTorch
+│   │   ├── transformer.py      # дообучение RuBERT
+│   │   ├── evaluate.py         # метрики, ДИ, отчёт по доменам
+│   │   └── predictor.py        # инференс SVC
+│   ├── audio/asr.py            # Vosk + PyAV
+│   ├── gate.py                 # гейт чувствительных тем
+│   ├── service.py              # гейт → классификатор
+│   ├── server/app.py           # FastAPI
+│   ├── bot/main.py             # aiogram
+│   ├── pipeline.py             # обучение SVC
+│   ├── registry.py             # версии моделей
+│   └── cli.py                  # командный интерфейс
 │
-├── tests/                      # 79 тестов (pytest)
-├── code/                       # Исходные ноутбуки (EDA, trainer)
-├── data/
-│   ├── raw_datasets/           #   Сырые выгрузки (в git не попадают)
-│   └── prepared_datasets/      #   full_dataset.csv → дедупликация → final_*
-├── artifacts/                  # Обученные модели и метаданные
-├── configs/                    # model_selection.json — выбор модели и весов
-│
-├── pyproject.toml              # Poetry + настройки ruff/black/pytest
-├── .pre-commit-config.yaml     # Хуки качества кода
-├── .gitignore                  # Что не коммитить и почему
-├── .gitattributes              # Единые переводы строк
-│
-├── model_card.md               # Model Card по шаблону Google
-├── Model_BPMN.md               # Место модели в процессе
-├── Model_retrain_BPMN.md       # Процесс переобучения
-└── EXPLANATION.md              # Разбор заданий для защиты
+├── scripts/                    # обучение, оценка, ASR, загрузка модели
+├── code/                       # ноутбуки с выводами
+├── data/prepared_datasets/     # final_train.csv / final_test.csv
+├── configs/                    # model_selection.json, карта тем гейта
+├── artifacts/                  # SVC-артефакт, production.json
+├── reports/                    # метрики и примеры ошибок
+├── demo/                       # аудио и расшифровки для ASR
+├── models/                     # Vosk и RuBERT (в git не попадают)
+├── tests/                      # pytest
+├── Model_BPMN.md               # место модели в процессе
+├── Model_retrain_BPMN.md       # регламент переобучения
+├── model_card.md               # карточка модели
+├── EXPLANATION.md              # отчёт по ТЗ
+├── CONTRIBUTING.md             # соглашения о коммитах
+└── README.md
 ```
 
----
+## 📦 Данные
+
+- `final_train.csv` — 53 603 строки, `final_test.csv` — 13 401.
+- Разбиение групповое: `StratifiedGroupKFold` по стратам `label × source`,
+  группы `text_clean`; пересечение train/test — **0**.
+- Валидация — групповые фолды внутри train; тест открывается один раз.
+- Политика и религия в данных **не вырезались** — их отсекает гейт в проде.
 
 ## 🛠 Команды
 
 ```bash
-# Обучение
+# Классический пайплайн
 python -m fake_detector.cli train --version 2.0.0
-python -m fake_detector.cli train --model cnb --version cnb-1.0.0
-python -m fake_detector.cli train --promote          # сразу в production
+python -m fake_detector.cli predict "Учёные изобрели таблетку от сарказма"
 
-# Инференс
-python -m fake_detector.cli predict "текст новости"
-python -m fake_detector.cli predict --file news.txt
-python -m fake_detector.cli predict --json "текст"
-python -m fake_detector.cli predict --explain "текст"  # вклад признаков
+# Сравнение трёх моделей на тесте
+python scripts/evaluate_all.py
 
-# Сравнение моделей на одинаковых данных
-python -m fake_detector.cli benchmark --models svm cnb lr sgd
+# Распознавание речи
+python scripts/transcribe.py demo/asr_fake.mp3
 
-# Управление версиями
-python -m fake_detector.cli registry list
-python -m fake_detector.cli registry promote 2.0.0
-python -m fake_detector.cli registry rollback
-```
-
----
-
-## ✅ Качество кода
-
-```bash
-# Линтинг и форматирование
+# Тесты и линтеры
+pytest -q
 ruff check .
 black .
-
-# Тесты
-pytest -q
-pytest -m "not slow"      # только быстрые тесты
-
-# Хуки (устанавливаются один раз)
-pre-commit install
-pre-commit run --all-files
 ```
 
----
+## 🖥 ROCm
 
-## 🤝 Соглашения о коммитах
+Проект проверен на `torch 2.9.1+rocm7.2.1` (AMD Radeon RX 9070, 16 ГБ).
 
-Сообщения коммитов — только на английском и в формате
-[Conventional Commits](https://www.conventionalcommits.org/ru/v1.0.0/):
-`<type>(<scope>): <description>`. Полные правила и примеры —
-в [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
----
+- RuBERT обучается с `attn_implementation="eager"`: на ROCm это стабильнее
+  SDPA.
+- Для GRU отключается MIOpen (`configure_accelerator("rnn")`), иначе
+  встречается `miopenStatusUnknownError`.
+- Если конкретная операция не поддерживается на вашей карте, запускайте
+  модель на CPU: `FAKE_DETECTOR_GATE_DEVICE=cpu` для гейта, а для
+  классификатора — `device="cpu"` в конфиге.
 
 ## 📚 Документация
 
 | Файл | О чём |
 |---|---|
-| [`model_card.md`](model_card.md) | Назначение, данные, метрики, ограничения модели |
-| [`Model_BPMN.md`](Model_BPMN.md) | Где модель стоит в процессе модерации новостей |
-| [`Model_retrain_BPMN.md`](Model_retrain_BPMN.md) | Триггеры, обучение, проверка, деплой, откат |
-| [`EXPLANATION.md`](EXPLANATION.md) | Разбор каждого задания: что, зачем и как работает |
+| [`model_card.md`](model_card.md) | назначение, данные, метрики, ограничения |
+| [`EXPLANATION.md`](EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот |
+| [`Model_BPMN.md`](Model_BPMN.md) | место модели в процессе |
+| [`Model_retrain_BPMN.md`](Model_retrain_BPMN.md) | триггеры и регламент переобучения |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Conventional Commits на английском |
+| [`demo/README.md`](demo/README.md) | аудио и расшифровки для ASR |
 
----
-
-## 📓 Исходные ноутбуки
+## 📓 Ноутбуки
 
 | Ноутбук | Содержание |
 |---|---|
-| `code/EDA_ru.ipynb` | Исторический EDA русской части (нужны утраченные сырые файлы) |
-| `code/EDA_en.ipynb` | Исторический EDA английской части (нужны утраченные сырые файлы) |
-| `code/prepare_full_dataset.ipynb` | **Данные**: сборка полного корпуса, качество, дедупликация, групповой split |
-| `code/trainer.ipynb` | Сравнение 6 моделей (4 линейные + CNN + GRU), подбор гиперпараметров, ансамбль |
-| `code/final_model.ipynb` | **Финальная модель**: проверка утечки, метрики, матрица ошибок, разбор ошибок |
-
-Порядок запуска: `prepare_full_dataset.ipynb` → `trainer.ipynb` → `final_model.ipynb`.
+| `code/final_project.ipynb` | итог: данные, три модели, метрики, ошибки, ASR |
+| `code/prepare_full_dataset.ipynb` | сборка корпуса, дедупликация, split |
+| `code/trainer.ipynb` | историческое сравнение моделей на OOF |
+| `code/final_model.ipynb` | историческая оценка ансамбля SVC+GRU |
+| `code/EDA_ru.ipynb`, `code/EDA_en.ipynb` | EDA источников (исторические) |
