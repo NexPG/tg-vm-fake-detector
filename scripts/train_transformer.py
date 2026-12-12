@@ -1,0 +1,199 @@
+"""Дообучение RuBERT и оценка на отложенном тесте.
+
+Скрипт делает полный цикл:
+
+1. загружает train/test (test не трогается до финальной оценки);
+2. отделяет групповую валидацию по ``text_clean`` для early stopping;
+3. (опционально) делает мини-поиск learning rate по схеме successive halving;
+4. дообучает все веса BERT с early stopping по macro-F1;
+5. подбирает порог по валидации;
+6. переобучает модель на всём train для финального сравнения;
+7. считает метрики на тесте и сохраняет артефакт и JSON-отчёт.
+
+Example:
+    python scripts/train_transformer.py --smoke 2000
+    python scripts/train_transformer.py --search --epochs 3
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import pandas as pd
+from sklearn.model_selection import StratifiedGroupKFold
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from fake_detector.config import SEED  # noqa: E402
+from fake_detector.data.datasets import load_dataset, make_stratum  # noqa: E402
+from fake_detector.models.evaluate import (  # noqa: E402
+    confusion,
+    evaluate,
+    per_source_report,
+)
+from fake_detector.models.transformer import (  # noqa: E402
+    TransformerConfig,
+    TransformerTextModel,
+)
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+logger = logging.getLogger("train_transformer")
+
+
+def grouped_holdout(
+    frame: pd.DataFrame, *, val_size: float = 0.15, seed: int = SEED
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Делит train на fit/val без утечки одинаковых ``text_clean``.
+
+    Args:
+        frame: DataFrame с ``text_clean``, ``label``, ``source``.
+        val_size: Доля валидации.
+        seed: Seed.
+
+    Returns:
+        Кортеж ``(fit, val)``.
+    """
+    n_splits = max(2, round(1 / val_size))
+    splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    fit_idx, val_idx = next(
+        splitter.split(frame, make_stratum(frame), groups=frame["text_clean"])
+    )
+    return (
+        frame.iloc[fit_idx].reset_index(drop=True),
+        frame.iloc[val_idx].reset_index(drop=True),
+    )
+
+
+def parse_args() -> argparse.Namespace:
+    """Разбирает аргументы командной строки."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", default="DeepPavlov/rubert-base-cased")
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--lr", type=float, default=2e-5)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--max-length", type=int, default=48)
+    parser.add_argument("--patience", type=int, default=1)
+    parser.add_argument("--search", action="store_true", help="мини-поиск lr")
+    parser.add_argument("--smoke", type=int, default=0, help="ограничить train")
+    parser.add_argument("--out", default="artifacts/transformer_rubert_2.0.0")
+    parser.add_argument("--report", default="reports/transformer_metrics.json")
+    return parser.parse_args()
+
+
+def build_model(args: argparse.Namespace, **overrides: object) -> TransformerTextModel:
+    """Собирает модель с общими настройками и переопределениями."""
+    params = {
+        "model_name": args.model,
+        "epochs": args.epochs,
+        "learning_rate": args.lr,
+        "batch_size": args.batch_size,
+        "max_length": args.max_length,
+        "patience": args.patience,
+        "seed": SEED,
+    }
+    params.update(overrides)
+    return TransformerTextModel(TransformerConfig(**params))
+
+
+def main() -> None:
+    """Обучает трансформер и сохраняет результаты."""
+    args = parse_args()
+    train = load_dataset(ROOT / "data" / "prepared_datasets" / "final_train.csv")
+    test = load_dataset(ROOT / "data" / "prepared_datasets" / "final_test.csv")
+    if args.smoke:
+        train = train.sample(n=args.smoke, random_state=SEED).reset_index(drop=True)
+    logger.info("train=%d test=%d", len(train), len(test))
+
+    fit, val = grouped_holdout(train)
+    logger.info("fit=%d val=%d", len(fit), len(val))
+
+    lr = args.lr
+    if args.search:
+        subset = fit.sample(frac=0.25, random_state=SEED).reset_index(drop=True)
+        best_score = -1.0
+        for candidate in (1e-5, 2e-5, 3e-5):
+            logger.info("Поиск lr=%s на %d примерах", candidate, len(subset))
+            probe = build_model(args, learning_rate=candidate, epochs=1)
+            history = probe.fit(
+                subset["text"].tolist(),
+                subset["label"].to_numpy(),
+                val_texts=val["text"].tolist(),
+                val_labels=val["label"].to_numpy(),
+            )
+            score = float(history[-1].get("val_macro_f1", 0.0))
+            logger.info("lr=%s -> val macro-F1 %.4f", candidate, score)
+            if score > best_score:
+                best_score = score
+                lr = candidate
+        logger.info("Выбран lr=%s", lr)
+
+    # ── Early stopping на групповой валидации ──────────────────────────────
+    model = build_model(args, learning_rate=lr)
+    history = model.fit(
+        fit["text"].tolist(),
+        fit["label"].to_numpy(),
+        val_texts=val["text"].tolist(),
+        val_labels=val["label"].to_numpy(),
+    )
+    threshold, val_accuracy = model.choose_threshold(
+        val["text"].tolist(), val["label"].to_numpy()
+    )
+    logger.info(
+        "Лучшая эпоха: %d; порог %.3f; val accuracy %.4f",
+        model.best_epoch,
+        threshold,
+        val_accuracy,
+    )
+
+    # ── Финальная модель на всём train ─────────────────────────────────────
+    final = build_model(args, learning_rate=lr, epochs=max(1, model.best_epoch))
+    final.fit(train["text"].tolist(), train["label"].to_numpy())
+    final.threshold = threshold
+
+    out_dir = ROOT / args.out
+    final.save(out_dir)
+    logger.info("Модель сохранена: %s", out_dir)
+
+    # ── Оценка на тесте ────────────────────────────────────────────────────
+    scores = final.scores(test["text"].tolist())
+    predictions = (scores >= threshold).astype(int)
+    metrics = evaluate(test["label"], predictions, scores=scores)
+    matrix = confusion(test["label"], predictions)
+    by_source = per_source_report(test, predictions)
+
+    report = {
+        "model": args.model,
+        "fine_tuned": "all weights",
+        "max_length": args.max_length,
+        "best_epoch": model.best_epoch,
+        "learning_rate": lr,
+        "threshold": threshold,
+        "val_accuracy": val_accuracy,
+        "history": history,
+        "test": metrics.to_dict(),
+        "confusion": matrix.tolist(),
+        "per_source": by_source.to_dict(orient="records"),
+    }
+    report_path = ROOT / args.report
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    print("\n=== TRANSFORMER TEST ===")
+    print(f"accuracy     : {metrics.accuracy:.4f}")
+    print(f"macro F1     : {metrics.macro_f1:.4f}")
+    print(f"weighted F1  : {metrics.weighted_f1:.4f}")
+    print(f"ROC-AUC      : {metrics.roc_auc:.4f}")
+    print(f"PR-AUC (fake): {metrics.pr_auc_fake:.4f}")
+    print("confusion    :", matrix.tolist())
+    print(f"report       : {report_path}")
+
+
+if __name__ == "__main__":
+    main()

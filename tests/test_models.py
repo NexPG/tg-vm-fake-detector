@@ -298,3 +298,23 @@ def test_predict_frame(fitted: tuple[FeatureBundle, object, np.ndarray]) -> None
     assert isinstance(frame, pd.DataFrame)
     assert len(frame) == 3
     assert {"label", "class_name", "confidence"} <= set(frame.columns)
+
+
+def test_evaluate_auc_metrics() -> None:
+    """При идеальном разделении ROC-AUC и PR-AUC равны 1."""
+    metrics = evaluate(
+        [0, 0, 1, 1],
+        [0, 0, 1, 1],
+        scores=np.array([0.1, 0.2, 0.8, 0.9]),
+    )
+    assert metrics.roc_auc == pytest.approx(1.0)
+    assert metrics.pr_auc_fake == pytest.approx(1.0)
+    assert metrics.weighted_f1 == pytest.approx(1.0)
+
+
+def test_evaluate_without_scores_gives_nan() -> None:
+    """Без скоров AUC не считается и остаётся NaN."""
+    metrics = evaluate([0, 1, 0, 1], [0, 1, 0, 1])
+    assert np.isnan(metrics.roc_auc)
+    assert np.isnan(metrics.pr_auc_fake)
+    assert metrics.weighted_f1 == pytest.approx(1.0)

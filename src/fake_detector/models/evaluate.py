@@ -9,11 +9,13 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     classification_report,
     confusion_matrix,
     f1_score,
     precision_score,
     recall_score,
+    roc_auc_score,
 )
 
 from fake_detector.config import LABEL_FAKE, LABEL_REAL
@@ -34,6 +36,10 @@ class ClassificationMetrics:
         recall_real: Полнота класса «правда».
         f1_real: F1 класса «правда».
         macro_f1: Среднее F1 по классам.
+        weighted_f1: F1, взвешенный по числу примеров класса.
+        roc_auc: ROC-AUC (если переданы скоры).
+        pr_auc_fake: PR-AUC для положительного класса «фейк» (если переданы
+            скоры). Считается как ``average_precision_score``.
         accuracy_ci_low: Нижняя граница 95 % ДИ для accuracy.
         accuracy_ci_high: Верхняя граница 95 % ДИ для accuracy.
     """
@@ -46,6 +52,9 @@ class ClassificationMetrics:
     recall_real: float
     f1_real: float
     macro_f1: float
+    weighted_f1: float
+    roc_auc: float
+    pr_auc_fake: float
     accuracy_ci_low: float
     accuracy_ci_high: float
 
@@ -116,6 +125,7 @@ def evaluate(
     labels: pd.Series | np.ndarray,
     predictions: pd.Series | np.ndarray,
     *,
+    scores: pd.Series | np.ndarray | None = None,
     with_ci: bool = True,
 ) -> ClassificationMetrics:
     """Считает все метрики бинарной классификации.
@@ -123,6 +133,8 @@ def evaluate(
     Args:
         labels: Истинные метки 0/1.
         predictions: Предсказанные метки 0/1.
+        scores: Непрерывные скоры «фейка» (больше — увереннее фейк). Нужны для
+            ROC-AUC и PR-AUC; без них эти метрики будут ``NaN``.
         with_ci: Считать ли доверительный интервал для accuracy.
 
     Returns:
@@ -136,6 +148,14 @@ def evaluate(
         low, high = wilson_interval(accuracy, len(y_true))
     else:
         low, high = float("nan"), float("nan")
+
+    roc_auc = float("nan")
+    pr_auc_fake = float("nan")
+    if scores is not None:
+        y_score = np.asarray(scores, dtype=float)
+        if np.unique(y_true).size == 2:
+            roc_auc = float(roc_auc_score(y_true, y_score))
+            pr_auc_fake = float(average_precision_score(y_true == LABEL_FAKE, y_score))
 
     return ClassificationMetrics(
         accuracy=accuracy,
@@ -154,6 +174,11 @@ def evaluate(
         ),
         f1_real=float(f1_score(y_true, y_pred, pos_label=LABEL_REAL, zero_division=0)),
         macro_f1=float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
+        weighted_f1=float(
+            f1_score(y_true, y_pred, average="weighted", zero_division=0)
+        ),
+        roc_auc=roc_auc,
+        pr_auc_fake=pr_auc_fake,
         accuracy_ci_low=low,
         accuracy_ci_high=high,
     )
@@ -189,6 +214,9 @@ class EvaluationReport:
             f"(95% CI [{self.metrics.accuracy_ci_low:.3f}, "
             f"{self.metrics.accuracy_ci_high:.3f}])",
             f"macro F1           : {self.metrics.macro_f1:.3f}",
+            f"weighted F1        : {self.metrics.weighted_f1:.3f}",
+            f"ROC-AUC            : {self.metrics.roc_auc:.3f}",
+            f"PR-AUC (fake)      : {self.metrics.pr_auc_fake:.3f}",
             f"precision (fake)   : {self.metrics.precision_fake:.3f}",
             f"recall (fake)      : {self.metrics.recall_fake:.3f}",
             f"F1 (fake)          : {self.metrics.f1_fake:.3f}",

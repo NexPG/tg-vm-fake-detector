@@ -1,0 +1,253 @@
+"""Сервисный слой: гейт → классификатор, плюс распознавание речи.
+
+Модуль не зависит от FastAPI и Telegram: его можно тестировать напрямую.
+Сервер и бот только вызывают :class:`ClassifyService`.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from fake_detector.config import (
+    CLASS_NAMES,
+    PROJECT_ROOT,
+    Settings,
+    get_settings,
+)
+from fake_detector.gate import GateResult, SensitiveTopicGate
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelPrediction:
+    """Предсказание классификатора.
+
+    Attributes:
+        label: Метка 0/1.
+        score: Непрерывный скор «фейка».
+        confidence: Уверенность в диапазоне [0, 1].
+        threshold: Порог, использованный моделью.
+        model: Имя модели для ответа.
+    """
+
+    label: int
+    score: float
+    confidence: float
+    threshold: float
+    model: str
+
+
+class Classifier(Protocol):
+    """Минимальный интерфейс классификатора для сервиса."""
+
+    name: str
+
+    def predict(self, text: str) -> ModelPrediction:
+        """Классифицирует один текст."""
+
+
+class SklearnClassifier:
+    """Адаптер над сохранённым ``FakeNewsPredictor`` (SVC)."""
+
+    def __init__(self, path: str | Path | None = None) -> None:
+        """Загружает артефакт.
+
+        Args:
+            path: Путь к ``.joblib``; по умолчанию — production-артефакт.
+        """
+        from fake_detector.models.predictor import FakeNewsPredictor
+
+        self.name = "linear-svc"
+        self._predictor = FakeNewsPredictor.load(
+            path or PROJECT_ROOT / "artifacts" / "fake_news_detector_2.0.0.joblib"
+        )
+
+    def predict(self, text: str) -> ModelPrediction:
+        """Классифицирует текст.
+
+        Args:
+            text: Текст сообщения.
+
+        Returns:
+            :class:`ModelPrediction`.
+        """
+        result = self._predictor.predict(text)
+        return ModelPrediction(
+            label=result.label,
+            score=result.score,
+            confidence=result.confidence,
+            threshold=result.threshold,
+            model=self.name,
+        )
+
+
+class TransformerClassifier:
+    """Адаптер над дообученным RuBERT."""
+
+    def __init__(self, directory: str | Path | None = None) -> None:
+        """Загружает модель из каталога.
+
+        Args:
+            directory: Каталог, сохранённый :meth:`TransformerTextModel.save`.
+        """
+        from fake_detector.models.transformer import TransformerTextModel
+
+        default = PROJECT_ROOT / "artifacts" / "transformer_rubert_2.0.0"
+        env = os.getenv("FAKE_DETECTOR_TRANSFORMER_DIR")
+        self.name = "rubert-base-cased"
+        self._model = TransformerTextModel.load(
+            directory or (Path(env) if env else default)
+        )
+
+    def predict(self, text: str) -> ModelPrediction:
+        """Классифицирует текст.
+
+        Args:
+            text: Текст сообщения.
+
+        Returns:
+            :class:`ModelPrediction`.
+        """
+        score = float(self._model.scores([text])[0])
+        threshold = float(self._model.threshold)
+        label = int(score >= threshold)
+        return ModelPrediction(
+            label=label,
+            score=score,
+            confidence=score,
+            threshold=threshold,
+            model=self.name,
+        )
+
+
+class ClassifyService:
+    """Сквозной сценарий: текст или аудио → гейт → классификатор."""
+
+    def __init__(
+        self,
+        classifier: Classifier,
+        *,
+        gate: SensitiveTopicGate | None = None,
+        transcriber: Any = None,
+    ) -> None:
+        """Собирает сервис из готовых компонентов.
+
+        Args:
+            classifier: Классификатор фейков.
+            gate: Гейт чувствительных тем; ``None`` — не проверять.
+            transcriber: Объект с методом ``transcribe(source) -> str``.
+        """
+        self.classifier = classifier
+        self.gate = gate
+        self.transcriber = transcriber
+
+    # ── Текст ───────────────────────────────────────────────────────────────
+    def classify_text(self, text: str) -> dict[str, object]:
+        """Проверяет текст гейтом и классифицирует.
+
+        Args:
+            text: Текст сообщения.
+
+        Returns:
+            Словарь ответа для API.
+
+        Raises:
+            ValueError: Если текст пустой.
+        """
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("Пустой текст")
+
+        gate_result: GateResult | None = None
+        if self.gate is not None:
+            gate_result = self.gate.check(cleaned)
+            if gate_result.blocked:
+                return {
+                    "status": "blocked",
+                    "text": cleaned,
+                    "gate": gate_result.to_dict(),
+                    "reason": gate_result.reason,
+                }
+
+        prediction = self.classifier.predict(cleaned)
+        return {
+            "status": "classified",
+            "text": cleaned,
+            "gate": gate_result.to_dict() if gate_result else None,
+            "label": prediction.label,
+            "class_name": CLASS_NAMES[prediction.label],
+            "score": round(prediction.score, 6),
+            "confidence": round(prediction.confidence, 6),
+            "threshold": round(prediction.threshold, 6),
+            "model": prediction.model,
+        }
+
+    # ── Аудио ───────────────────────────────────────────────────────────────
+    def classify_audio(self, audio: bytes) -> dict[str, object]:
+        """Распознаёт речь и классифицирует расшифровку.
+
+        Args:
+            audio: Байты аудиофайла (OGG/Opus, WAV, MP3).
+
+        Returns:
+            Словарь ответа с полем ``transcript``.
+
+        Raises:
+            RuntimeError: Если ASR не подключён.
+        """
+        if self.transcriber is None:
+            raise RuntimeError("ASR не подключён")
+        transcript = self.transcriber.transcribe(audio)
+        if not transcript:
+            return {
+                "status": "empty_transcript",
+                "transcript": "",
+                "reason": "Не удалось распознать речь. Пришлите текст.",
+            }
+        result = self.classify_text(transcript)
+        result["transcript"] = transcript
+        return result
+
+
+def build_service(settings: Settings | None = None) -> ClassifyService:
+    """Собирает сервис из переменных окружения.
+
+    Переменные:
+        ``FAKE_DETECTOR_MODEL_KIND`` — ``transformer`` (по умолчанию) или ``svc``;
+        ``FAKE_DETECTOR_GATE`` — ``0``, чтобы отключить гейт;
+        ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание.
+
+    Args:
+        settings: Настройки путей.
+
+    Returns:
+        Готовый :class:`ClassifyService`.
+    """
+    settings = settings or get_settings()
+    kind = os.getenv("FAKE_DETECTOR_MODEL_KIND", "transformer").lower()
+    classifier: Classifier = (
+        SklearnClassifier() if kind == "svc" else TransformerClassifier()
+    )
+
+    gate = None
+    if os.getenv("FAKE_DETECTOR_GATE", "1") != "0":
+        gate = SensitiveTopicGate()
+
+    transcriber = None
+    if os.getenv("FAKE_DETECTOR_ASR", "1") != "0":
+        from fake_detector.audio.asr import VoskTranscriber
+
+        transcriber = VoskTranscriber()
+
+    logger.info(
+        "Сервис собран: модель=%s, гейт=%s, asr=%s",
+        classifier.name,
+        gate is not None,
+        transcriber is not None,
+    )
+    return ClassifyService(classifier, gate=gate, transcriber=transcriber)

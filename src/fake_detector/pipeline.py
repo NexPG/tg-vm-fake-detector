@@ -166,7 +166,7 @@ def train_model(
     test_scores = get_scores(classifier, X_test)
     predictions = (test_scores >= threshold_result.threshold).astype(int)
 
-    metrics = evaluate(test["label"], predictions)
+    metrics = evaluate(test["label"], predictions, scores=test_scores)
     report = EvaluationReport(
         metrics=metrics,
         classification=classification_text(test["label"], predictions),
@@ -277,7 +277,7 @@ def run_benchmark(
         classifier.fit(X_train, train["label"])
         scores = get_scores(classifier, X_test)
         predictions = (scores >= threshold_result.threshold).astype(int)
-        metrics = evaluate(test["label"], predictions, with_ci=False)
+        metrics = evaluate(test["label"], predictions, scores=scores, with_ci=False)
         rows.append(
             {
                 "model": name,
