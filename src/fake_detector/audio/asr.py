@@ -13,7 +13,44 @@ from fake_detector.config import PROJECT_ROOT
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_DIR = PROJECT_ROOT / "models" / "vosk" / "vosk-model-small-ru"
+DEFAULT_EN_MODEL_DIR = PROJECT_ROOT / "models" / "vosk" / "vosk-model-small-en"
 SAMPLE_RATE = 16_000
+
+
+def _resolve_files(model_dir: Path) -> tuple[Path, Path, Path, Path]:
+    """Находит ONNX-файлы модели в двух раскладках.
+
+    Русская модель лежит как ``am/encoder.onnx`` + ``lang/tokens.txt``,
+    английская — плоским набором ``encoder-epoch-*.onnx`` + ``tokens.txt``.
+
+    Args:
+        model_dir: Каталог модели.
+
+    Returns:
+        Кортеж ``(encoder, decoder, joiner, tokens)``.
+
+    Raises:
+        FileNotFoundError: Если файлы не найдены.
+    """
+    if (model_dir / "am" / "encoder.onnx").exists():
+        return (
+            model_dir / "am" / "encoder.onnx",
+            model_dir / "am" / "decoder.onnx",
+            model_dir / "am" / "joiner.onnx",
+            model_dir / "lang" / "tokens.txt",
+        )
+    encoder = model_dir / "encoder-epoch-99-avg-1.onnx"
+    if encoder.exists():
+        return (
+            encoder,
+            model_dir / "decoder-epoch-99-avg-1.onnx",
+            model_dir / "joiner-epoch-99-avg-1.onnx",
+            model_dir / "tokens.txt",
+        )
+    raise FileNotFoundError(
+        f"В {model_dir} нет ONNX-файлов модели. "
+        "Запустите `python scripts/download_vosk.py`."
+    )
 
 
 def resolve_model_dir(model_dir: str | Path | None = None) -> Path:
@@ -85,12 +122,14 @@ class VoskTranscriber:
         self,
         model_dir: str | Path | None = None,
         *,
+        language: str = "ru",
         num_threads: int = 4,
     ) -> None:
         """Загружает модель.
 
         Args:
             model_dir: Каталог модели; по умолчанию — стандартный.
+            language: Код языка модели (``ru``/``en``).
             num_threads: Число потоков ONNX Runtime.
 
         Raises:
@@ -99,20 +138,45 @@ class VoskTranscriber:
         import sherpa_onnx
 
         self.model_dir = resolve_model_dir(model_dir)
+        self.language = language
         if not self.model_dir.exists():
             raise FileNotFoundError(
                 f"Нет модели ASR: {self.model_dir}. "
                 "Запустите `python scripts/download_vosk.py`."
             )
+        encoder, decoder, joiner, tokens = _resolve_files(self.model_dir)
         self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=str(self.model_dir / "am" / "encoder.onnx"),
-            decoder=str(self.model_dir / "am" / "decoder.onnx"),
-            joiner=str(self.model_dir / "am" / "joiner.onnx"),
-            tokens=str(self.model_dir / "lang" / "tokens.txt"),
+            encoder=str(encoder),
+            decoder=str(decoder),
+            joiner=str(joiner),
+            tokens=str(tokens),
             num_threads=num_threads,
             sample_rate=SAMPLE_RATE,
             decoding_method="greedy_search",
         )
+
+    def transcribe_samples_with_score(self, samples: np.ndarray) -> tuple[str, float]:
+        """Распознаёт сэмплы и возвращает текст вместе с уверенностью.
+
+        Уверенность — средняя лог-вероятность выходных токенов: чем ближе
+        к нулю, тем увереннее модель. По ней выбирается язык между двумя
+        моделями.
+
+        Args:
+            samples: Моно float32 в диапазоне [-1, 1].
+
+        Returns:
+            Кортеж ``(текст, средняя лог-вероятность)``.
+        """
+        stream = self._recognizer.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, samples)
+        self._recognizer.decode_stream(stream)
+        result = stream.result
+        log_probabilities = list(result.ys_log_probs)
+        score = (
+            float(np.mean(log_probabilities)) if log_probabilities else float("-inf")
+        )
+        return str(result.text).strip(), score
 
     def transcribe_samples(self, samples: np.ndarray) -> str:
         """Распознаёт готовый массив сэмплов 16 кГц.
@@ -123,10 +187,8 @@ class VoskTranscriber:
         Returns:
             Распознанный текст (может быть пустым).
         """
-        stream = self._recognizer.create_stream()
-        stream.accept_waveform(SAMPLE_RATE, samples)
-        self._recognizer.decode_stream(stream)
-        return str(stream.result.text).strip()
+        text, _ = self.transcribe_samples_with_score(samples)
+        return text
 
     def transcribe(self, source: str | Path | bytes) -> str:
         """Декодирует аудио и распознаёт речь.
@@ -139,4 +201,80 @@ class VoskTranscriber:
         """
         text = self.transcribe_samples(decode_audio(source))
         logger.info("ASR: %r", text)
+        return text
+
+
+class BilingualVoskTranscriber:
+    """Русская и английская модели Vosk с выбором языка по уверенности.
+
+    Обе модели распознают один и тот же аудиофрагмент; выбирается та, у
+    которой средняя лог-вероятность токенов выше. Это позволяет принимать
+    голосовые на русском и английском без ручного переключателя.
+    """
+
+    def __init__(
+        self,
+        ru_model_dir: str | Path | None = None,
+        en_model_dir: str | Path | None = None,
+        *,
+        num_threads: int = 4,
+    ) -> None:
+        """Загружает обе модели.
+
+        Args:
+            ru_model_dir: Каталог русской модели.
+            en_model_dir: Каталог английской модели.
+            num_threads: Число потоков ONNX Runtime для каждой модели.
+        """
+        from_env = os.getenv("FAKE_DETECTOR_ASR_EN_DIR")
+        en_dir = (
+            Path(en_model_dir)
+            if en_model_dir is not None
+            else Path(from_env) if from_env else DEFAULT_EN_MODEL_DIR
+        )
+        self.ru = VoskTranscriber(ru_model_dir, language="ru", num_threads=num_threads)
+        self.en = VoskTranscriber(en_dir, language="en", num_threads=num_threads)
+
+    def transcribe_samples_with_language(
+        self, samples: np.ndarray
+    ) -> tuple[str, str, float]:
+        """Выбирает язык по уверенности моделей на готовых сэмплах.
+
+        Args:
+            samples: Моно float32 16 кГц.
+
+        Returns:
+            Кортеж ``(текст, язык, уверенность)``.
+        """
+        ru_text, ru_score = self.ru.transcribe_samples_with_score(samples)
+        en_text, en_score = self.en.transcribe_samples_with_score(samples)
+        if en_score > ru_score:
+            logger.info("ASR выбрал en: %.3f против %.3f", en_score, ru_score)
+            return en_text.lower(), "en", en_score
+        logger.info("ASR выбрал ru: %.3f против %.3f", ru_score, en_score)
+        return ru_text, "ru", ru_score
+
+    def transcribe_with_language(
+        self, source: str | Path | bytes
+    ) -> tuple[str, str, float]:
+        """Распознаёт аудио и выбирает язык.
+
+        Args:
+            source: Путь к файлу или байты аудио.
+
+        Returns:
+            Кортеж ``(текст, язык, уверенность)``.
+        """
+        return self.transcribe_samples_with_language(decode_audio(source))
+
+    def transcribe(self, source: str | Path | bytes) -> str:
+        """Распознаёт аудио, возвращая текст на определённом языке.
+
+        Args:
+            source: Путь к файлу или байты аудио.
+
+        Returns:
+            Распознанный текст.
+        """
+        text, _, _ = self.transcribe_with_language(source)
         return text

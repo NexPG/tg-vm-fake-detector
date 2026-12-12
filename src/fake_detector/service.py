@@ -286,9 +286,17 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
 
     transcriber = None
     if os.getenv("FAKE_DETECTOR_ASR", "1") != "0":
-        from fake_detector.audio.asr import VoskTranscriber
+        from fake_detector.audio.asr import (
+            DEFAULT_EN_MODEL_DIR,
+            BilingualVoskTranscriber,
+            VoskTranscriber,
+        )
 
-        transcriber = VoskTranscriber()
+        en_dir = Path(os.getenv("FAKE_DETECTOR_ASR_EN_DIR", DEFAULT_EN_MODEL_DIR))
+        if en_dir.exists():
+            transcriber = BilingualVoskTranscriber()
+        else:
+            transcriber = VoskTranscriber()
 
     translator = None
     if os.getenv("FAKE_DETECTOR_TRANSLATOR", "1") != "0":

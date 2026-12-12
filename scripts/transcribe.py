@@ -21,7 +21,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio", help="Путь к аудиофайлу")
     parser.add_argument("--model-dir", default=None)
+    parser.add_argument(
+        "--bilingual",
+        action="store_true",
+        help="выбрать язык между русской и английской моделями",
+    )
     args = parser.parse_args()
+
+    if args.bilingual:
+        from fake_detector.audio.asr import BilingualVoskTranscriber
+
+        text, language, _ = BilingualVoskTranscriber().transcribe_with_language(
+            args.audio
+        )
+        print(f"[{language}] {text}")
+        return
 
     transcriber = VoskTranscriber(args.model_dir)
     print(transcriber.transcribe(args.audio))

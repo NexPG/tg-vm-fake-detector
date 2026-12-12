@@ -58,7 +58,13 @@ if not transformer_dir.exists():
     )
 check(
     (ROOT / "models" / "vosk" / "vosk-model-small-ru" / "am" / "encoder.onnx").exists(),
-    "Vosk-модель (python scripts/download_vosk.py)",
+    "русская Vosk-модель (python scripts/download_vosk.py)",
+)
+check(
+    (
+        ROOT / "models" / "vosk" / "vosk-model-small-en" / "encoder-epoch-99-avg-1.onnx"
+    ).exists(),
+    "английская Vosk-модель (python scripts/download_vosk.py --lang en)",
 )
 
 gate_cache = Path.home() / ".cache" / "huggingface" / "hub"

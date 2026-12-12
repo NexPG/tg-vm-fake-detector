@@ -32,7 +32,7 @@ Telegram: текст или голосовое
         ▼
 [бот aiogram] ──HTTP──► [сервер FastAPI]
                               │
-                    голосовое → ASR (Vosk)
+                    голосовое → ASR (Vosk RU/EN)
                               │
                     язык: русский или английский?
                        ├── другой → «только ru/en»
@@ -48,8 +48,9 @@ Telegram: текст или голосовое
 - **Языки** — русский и английский. Английский переводится моделью
   `Helsinki-NLP/opus-mt-en-ru` — той же, которой переводили датасет.
   Остальные языки отклоняются.
-- **ASR** — Vosk Small Russian (ONNX, `sherpa-onnx`); декодирование OGG/Opus
-  через PyAV, внешний ffmpeg не нужен.
+- **ASR** — две модели Vosk (русская и английская, ONNX, `sherpa-onnx`);
+  язык речи выбирается по уверенности распознавателей. Декодирование
+  OGG/Opus через PyAV, внешний ffmpeg не нужен.
 - **Гейт** — готовая модель `apanc/russian-sensitive-topics`; блокирует
   `politics` и `religion` (порог 0.25). Работает только в проде, в обучении
   не участвует.
@@ -93,6 +94,7 @@ python -m fake_detector.bot.main
 | `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
 | `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
+| `FAKE_DETECTOR_ASR_EN_DIR` | `models/vosk/vosk-model-small-en` | английская ASR-модель |
 | `FAKE_DETECTOR_TRANSLATOR` | `1` | `0` — отключить перевод EN→RU |
 | `FAKE_DETECTOR_TRANSLATOR_DEVICE` | `cpu` | устройство переводчика |
 | `FAKE_DETECTOR_GATE_DEVICE` | `cpu` | устройство гейта |
@@ -111,7 +113,7 @@ python -m fake_detector.bot.main
 │   │   ├── transformer.py      # дообучение RuBERT
 │   │   ├── evaluate.py         # метрики, ДИ, отчёт по доменам
 │   │   └── predictor.py        # инференс SVC
-│   ├── audio/asr.py            # Vosk + PyAV
+│   ├── audio/asr.py            # Vosk RU/EN + PyAV
 │   ├── gate.py                 # гейт чувствительных тем
 │   ├── language.py             # язык текста и перевод EN→RU
 │   ├── service.py              # язык → гейт → классификатор

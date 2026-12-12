@@ -8,7 +8,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fake_detector.audio.asr import SAMPLE_RATE, decode_audio, resolve_model_dir
+from fake_detector.audio.asr import (
+    SAMPLE_RATE,
+    BilingualVoskTranscriber,
+    decode_audio,
+    resolve_model_dir,
+)
 
 
 def _write_wav(path: Path, seconds: float = 0.5) -> None:
@@ -47,3 +52,38 @@ def test_model_dir_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     """Путь к модели берётся из переменной окружения."""
     monkeypatch.setenv("FAKE_DETECTOR_ASR_DIR", str(tmp_path))
     assert resolve_model_dir() == tmp_path
+
+
+class DummyRecognizer:
+    """Распознаватель с фиксированным текстом и уверенностью."""
+
+    def __init__(self, text: str, score: float) -> None:
+        self.text = text
+        self.score = score
+
+    def transcribe_samples_with_score(self, samples: np.ndarray) -> tuple[str, float]:
+        return self.text, self.score
+
+
+def test_bilingual_picks_english() -> None:
+    """Английская модель с более высокой уверенностью выигрывает."""
+    transcriber = object.__new__(BilingualVoskTranscriber)
+    transcriber.ru = DummyRecognizer("русский текст", -0.62)
+    transcriber.en = DummyRecognizer("ENGLISH TEXT", -0.17)
+    text, language, _ = transcriber.transcribe_samples_with_language(
+        np.zeros(100, dtype=np.float32)
+    )
+    assert language == "en"
+    assert text == "english text"
+
+
+def test_bilingual_picks_russian() -> None:
+    """Русская модель выигрывает на русской речи."""
+    transcriber = object.__new__(BilingualVoskTranscriber)
+    transcriber.ru = DummyRecognizer("русский текст", -0.06)
+    transcriber.en = DummyRecognizer("english text", -0.27)
+    text, language, _ = transcriber.transcribe_samples_with_language(
+        np.zeros(100, dtype=np.float32)
+    )
+    assert language == "ru"
+    assert text == "русский текст"
