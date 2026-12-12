@@ -1,8 +1,9 @@
 # tg-vm-fake-detector
 
 Детектор фейковых новостей для Telegram. Принимает **текст или голосовое
-сообщение**, распознаёт речь, отсекает политику и религию готовым гейтом и
-классифицирует текст как **фейк** или **правду**.
+сообщение** на русском или английском, распознаёт речь, переводит английский
+на русский, отсекает политику и религию готовым гейтом и классифицирует
+текст как **фейк** или **правду**.
 
 В проекте три модели:
 
@@ -33,6 +34,10 @@ Telegram: текст или голосовое
                               │
                     голосовое → ASR (Vosk)
                               │
+                    язык: русский или английский?
+                       ├── другой → «только ru/en»
+                       └── en → перевод EN→RU
+                              │
                     gate: политика / религия?
                        ├── да  → «тему не обсуждаем»
                        └── нет → классификатор
@@ -40,6 +45,9 @@ Telegram: текст или голосовое
                     класс + уверенность
 ```
 
+- **Языки** — русский и английский. Английский переводится моделью
+  `Helsinki-NLP/opus-mt-en-ru` — той же, которой переводили датасет.
+  Остальные языки отклоняются.
 - **ASR** — Vosk Small Russian (ONNX, `sherpa-onnx`); декодирование OGG/Opus
   через PyAV, внешний ffmpeg не нужен.
 - **Гейт** — готовая модель `apanc/russian-sensitive-topics`; блокирует
@@ -52,7 +60,7 @@ Telegram: текст или голосовое
 
 ```bash
 # 1. Зависимости
-poetry install --extras "ml serve bot asr"
+poetry install --extras "ml serve bot asr translate"
 
 # 2. Модель распознавания речи
 python scripts/download_vosk.py
@@ -62,7 +70,7 @@ python scripts/train_transformer.py --search
 python scripts/evaluate_all.py
 
 # 4. Сервер
-uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
+python -m uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
 
 # 5. Бот (в отдельном терминале; токен — у @BotFather)
 BOT_TOKEN=... FAKE_DETECTOR_SERVER_URL=http://127.0.0.1:8000 \
@@ -85,6 +93,8 @@ python -m fake_detector.bot.main
 | `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
 | `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
+| `FAKE_DETECTOR_TRANSLATOR` | `1` | `0` — отключить перевод EN→RU |
+| `FAKE_DETECTOR_TRANSLATOR_DEVICE` | `cpu` | устройство переводчика |
 | `FAKE_DETECTOR_GATE_DEVICE` | `cpu` | устройство гейта |
 
 ## 📁 Структура
@@ -103,7 +113,8 @@ python -m fake_detector.bot.main
 │   │   └── predictor.py        # инференс SVC
 │   ├── audio/asr.py            # Vosk + PyAV
 │   ├── gate.py                 # гейт чувствительных тем
-│   ├── service.py              # гейт → классификатор
+│   ├── language.py             # язык текста и перевод EN→RU
+│   ├── service.py              # язык → гейт → классификатор
 │   ├── server/app.py           # FastAPI
 │   ├── bot/main.py             # aiogram
 │   ├── pipeline.py             # обучение SVC

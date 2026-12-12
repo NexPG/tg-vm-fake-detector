@@ -49,35 +49,111 @@ class DummyTranscriber:
         return self.text
 
 
+class DummyTranslator:
+    """Переводчик-заглушка."""
+
+    def __init__(self, translation: str) -> None:
+        self.translation = translation
+        self.calls: list[str] = []
+
+    def translate(self, text: str) -> str:
+        self.calls.append(text)
+        return self.translation
+
+
+class RecordingClassifier(DummyClassifier):
+    """Классификатор, запоминающий входные тексты."""
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def predict(self, text: str) -> ModelPrediction:
+        self.seen.append(text)
+        return super().predict(text)
+
+
 def test_classify_text_returns_label() -> None:
     """Обычный текст проходит гейт и получает метку."""
-    service = ClassifyService(DummyClassifier(), gate=DummyGate(blocked=False))
+    service = ClassifyService(
+        DummyClassifier(), gate=DummyGate(blocked=False), detector=lambda _: "ru"
+    )
     result = service.classify_text("Учёные нашли воду на Марсе")
     assert result["status"] == "classified"
     assert result["class_name"] == "fake"
     assert result["label"] == 1
     assert result["score"] == pytest.approx(1.5)
+    assert result["language"] == "ru"
+    assert result["translated"] is False
 
 
 def test_blocked_text_has_no_label() -> None:
     """Заблокированная тема не доходит до классификатора."""
-    service = ClassifyService(DummyClassifier(), gate=DummyGate(blocked=True))
+    service = ClassifyService(
+        DummyClassifier(), gate=DummyGate(blocked=True), detector=lambda _: "ru"
+    )
     result = service.classify_text("Путин подписал закон")
     assert result["status"] == "blocked"
     assert "label" not in result
     assert result["reason"]
 
 
+def test_english_text_is_translated() -> None:
+    """Английский текст переводится до гейта и классификатора."""
+    classifier = RecordingClassifier()
+    translator = DummyTranslator("Учёные доказали, что кофе лечит всё")
+    service = ClassifyService(
+        classifier, translator=translator, detector=lambda _: "en"
+    )
+    result = service.classify_text("Scientists proved that coffee cures everything")
+    assert result["language"] == "en"
+    assert result["translated"] is True
+    assert result["text"] == "Учёные доказали, что кофе лечит всё"
+    assert result["original_text"] == "Scientists proved that coffee cures everything"
+    assert classifier.seen == ["Учёные доказали, что кофе лечит всё"]
+    assert translator.calls == ["Scientists proved that coffee cures everything"]
+
+
+def test_unsupported_language_rejected() -> None:
+    """Неподдерживаемый язык не доходит до классификатора."""
+    classifier = RecordingClassifier()
+    service = ClassifyService(classifier, detector=lambda _: "de")
+    result = service.classify_text("Wissenschaftler haben alles bewiesen")
+    assert result["status"] == "unsupported_language"
+    assert "label" not in result
+    assert classifier.seen == []
+
+
+def test_english_without_translator() -> None:
+    """Без переводчика английский текст не классифицируется."""
+    service = ClassifyService(DummyClassifier(), detector=lambda _: "en")
+    result = service.classify_text("Hello world")
+    assert result["status"] == "translation_unavailable"
+
+
+def test_russian_text_not_translated() -> None:
+    """Русский текст не проходит через переводчик."""
+    translator = DummyTranslator("не должен использоваться")
+    service = ClassifyService(
+        DummyClassifier(), translator=translator, detector=lambda _: "ru"
+    )
+    result = service.classify_text("Центральный банк сохранил ставку")
+    assert result["status"] == "classified"
+    assert result["translated"] is False
+    assert translator.calls == []
+
+
 def test_empty_text_rejected() -> None:
     """Пустой текст — ошибка валидации."""
-    service = ClassifyService(DummyClassifier())
+    service = ClassifyService(DummyClassifier(), detector=lambda _: "ru")
     with pytest.raises(ValueError, match="Пустой"):
         service.classify_text("   ")
 
 
 def test_empty_transcript() -> None:
     """Если ASR ничего не распознал, классификации нет."""
-    service = ClassifyService(DummyClassifier(), transcriber=DummyTranscriber(""))
+    service = ClassifyService(
+        DummyClassifier(), transcriber=DummyTranscriber(""), detector=lambda _: "ru"
+    )
     result = service.classify_audio(b"audio")
     assert result["status"] == "empty_transcript"
 
@@ -85,7 +161,9 @@ def test_empty_transcript() -> None:
 def test_audio_returns_transcript() -> None:
     """Аудио распознаётся и классифицируется."""
     service = ClassifyService(
-        DummyClassifier(), transcriber=DummyTranscriber("Инопланетяне прилетели")
+        DummyClassifier(),
+        transcriber=DummyTranscriber("Инопланетяне прилетели"),
+        detector=lambda _: "ru",
     )
     result = service.classify_audio(b"audio")
     assert result["transcript"] == "Инопланетяне прилетели"
@@ -94,6 +172,6 @@ def test_audio_returns_transcript() -> None:
 
 def test_audio_requires_asr() -> None:
     """Без ASR аудио обработать нельзя."""
-    service = ClassifyService(DummyClassifier())
+    service = ClassifyService(DummyClassifier(), detector=lambda _: "ru")
     with pytest.raises(RuntimeError, match="ASR"):
         service.classify_audio(b"audio")

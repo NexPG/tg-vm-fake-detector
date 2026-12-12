@@ -36,12 +36,18 @@ def format_answer(payload: dict[str, object]) -> str:
     status = payload.get("status")
     if status == "blocked":
         return str(payload.get("reason") or "Эту тему не обсуждаем.")
+    if status == "unsupported_language":
+        return "Поддерживаются только русский и английский."
+    if status in {"translation_unavailable", "translation_failed"}:
+        return str(payload.get("reason") or "Не удалось перевести текст.")
     if status == "empty_transcript":
         return "Не удалось распознать речь. Пришлите текст."
 
     label = "фейк" if payload.get("class_name") == "fake" else "правда"
     confidence = payload.get("confidence")
     lines = [f"Класс: {label}"]
+    if payload.get("translated"):
+        lines.append("Язык: английский → русский")
     if isinstance(confidence, (int, float)):
         lines.append(f"Уверенность: {confidence:.2f}")
     transcript = payload.get("transcript")

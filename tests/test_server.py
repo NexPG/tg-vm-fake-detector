@@ -58,7 +58,10 @@ def test_health() -> None:
     """Health сообщает состав сервиса."""
     app = create_app(
         ClassifyService(
-            DummyClassifier(), gate=DummyGate(False), transcriber=DummyTranscriber("x")
+            DummyClassifier(),
+            gate=DummyGate(False),
+            transcriber=DummyTranscriber("x"),
+            detector=lambda _: "ru",
         )
     )
     with TestClient(app) as client:
@@ -70,7 +73,7 @@ def test_health() -> None:
 
 def test_classify_text() -> None:
     """Текст классифицируется через HTTP."""
-    app = create_app(ClassifyService(DummyClassifier()))
+    app = create_app(ClassifyService(DummyClassifier(), detector=lambda _: "ru"))
     with TestClient(app) as client:
         response = client.post("/classify", data={"text": "Новость"})
     assert response.status_code == 200
@@ -79,7 +82,11 @@ def test_classify_text() -> None:
 
 def test_classify_blocked() -> None:
     """Гейт блокирует политическую тему."""
-    app = create_app(ClassifyService(DummyClassifier(), gate=DummyGate(True)))
+    app = create_app(
+        ClassifyService(
+            DummyClassifier(), gate=DummyGate(True), detector=lambda _: "ru"
+        )
+    )
     with TestClient(app) as client:
         response = client.post("/classify", data={"text": "Выборы"})
     assert response.status_code == 200
@@ -89,7 +96,11 @@ def test_classify_blocked() -> None:
 def test_classify_audio() -> None:
     """Аудио принимается как multipart и распознаётся."""
     app = create_app(
-        ClassifyService(DummyClassifier(), transcriber=DummyTranscriber("текст"))
+        ClassifyService(
+            DummyClassifier(),
+            transcriber=DummyTranscriber("текст"),
+            detector=lambda _: "ru",
+        )
     )
     with TestClient(app) as client:
         response = client.post(
@@ -101,7 +112,7 @@ def test_classify_audio() -> None:
 
 def test_classify_requires_input() -> None:
     """Без text и file — 422."""
-    app = create_app(ClassifyService(DummyClassifier()))
+    app = create_app(ClassifyService(DummyClassifier(), detector=lambda _: "ru"))
     with TestClient(app) as client:
         response = client.post("/classify")
     assert response.status_code == 422

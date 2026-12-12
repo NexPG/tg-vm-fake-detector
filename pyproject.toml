@@ -32,7 +32,7 @@ dependencies = [
 
 # ── Необязательные группы зависимостей ──────────────────────────────────────
 #   poetry install --extras dataset  → перевод EN->RU + NLI-фильтрация
-#   poetry install --extras "ml serve bot asr" → модели, сервер, бот, ASR
+#   poetry install --extras "ml serve bot asr translate" → модели, сервер, бот, ASR, перевод
 [project.optional-dependencies]
 dataset = [
     "torch>=2.2",
@@ -46,6 +46,11 @@ ml = [
 asr = [
     "sherpa-onnx>=1.10",
     "av>=12",
+]
+translate = [
+    "langdetect>=1.0.9",
+    "sentencepiece>=0.2",
+    "sacremoses>=0.1",
 ]
 serve = [
     "fastapi>=0.110",

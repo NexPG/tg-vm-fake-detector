@@ -15,10 +15,12 @@ from typing import Any, Protocol
 from fake_detector.config import (
     CLASS_NAMES,
     PROJECT_ROOT,
+    SUPPORTED_LANGUAGES,
     Settings,
     get_settings,
 )
 from fake_detector.gate import GateResult, SensitiveTopicGate
+from fake_detector.language import detect_language, language_name
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +136,8 @@ class ClassifyService:
         *,
         gate: SensitiveTopicGate | None = None,
         transcriber: Any = None,
+        translator: Any = None,
+        detector: Any = None,
     ) -> None:
         """Собирает сервис из готовых компонентов.
 
@@ -141,10 +145,15 @@ class ClassifyService:
             classifier: Классификатор фейков.
             gate: Гейт чувствительных тем; ``None`` — не проверять.
             transcriber: Объект с методом ``transcribe(source) -> str``.
+            translator: Объект с методом ``translate(text) -> str``.
+            detector: Функция определения языка; по умолчанию
+                :func:`fake_detector.language.detect_language`.
         """
         self.classifier = classifier
         self.gate = gate
         self.transcriber = transcriber
+        self.translator = translator
+        self.detector = detector or detect_language
 
     # ── Текст ───────────────────────────────────────────────────────────────
     def classify_text(self, text: str) -> dict[str, object]:
@@ -163,21 +172,57 @@ class ClassifyService:
         if not cleaned:
             raise ValueError("Пустой текст")
 
+        language = str(self.detector(cleaned))
+        if language not in SUPPORTED_LANGUAGES:
+            return {
+                "status": "unsupported_language",
+                "language": language,
+                "language_name": language_name(language),
+                "text": cleaned,
+                "reason": "Поддерживаются только русский и английский.",
+            }
+
+        working_text = cleaned
+        translated = False
+        if language == "en":
+            if self.translator is None:
+                return {
+                    "status": "translation_unavailable",
+                    "language": "en",
+                    "text": cleaned,
+                    "reason": "Переводчик недоступен.",
+                }
+            working_text = str(self.translator.translate(cleaned)).strip()
+            if not working_text:
+                return {
+                    "status": "translation_failed",
+                    "language": "en",
+                    "text": cleaned,
+                    "reason": "Не удалось перевести текст.",
+                }
+            translated = True
+
         gate_result: GateResult | None = None
         if self.gate is not None:
-            gate_result = self.gate.check(cleaned)
+            gate_result = self.gate.check(working_text)
             if gate_result.blocked:
                 return {
                     "status": "blocked",
-                    "text": cleaned,
+                    "language": language,
+                    "translated": translated,
+                    "text": working_text,
+                    "original_text": cleaned,
                     "gate": gate_result.to_dict(),
                     "reason": gate_result.reason,
                 }
 
-        prediction = self.classifier.predict(cleaned)
+        prediction = self.classifier.predict(working_text)
         return {
             "status": "classified",
-            "text": cleaned,
+            "language": language,
+            "translated": translated,
+            "text": working_text,
+            "original_text": cleaned,
             "gate": gate_result.to_dict() if gate_result else None,
             "label": prediction.label,
             "class_name": CLASS_NAMES[prediction.label],
@@ -220,7 +265,8 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
     Переменные:
         ``FAKE_DETECTOR_MODEL_KIND`` — ``transformer`` (по умолчанию) или ``svc``;
         ``FAKE_DETECTOR_GATE`` — ``0``, чтобы отключить гейт;
-        ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание.
+        ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание;
+        ``FAKE_DETECTOR_TRANSLATOR`` — ``0``, чтобы отключить перевод EN→RU.
 
     Args:
         settings: Настройки путей.
@@ -244,10 +290,22 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
 
         transcriber = VoskTranscriber()
 
+    translator = None
+    if os.getenv("FAKE_DETECTOR_TRANSLATOR", "1") != "0":
+        from fake_detector.language import OpusTranslator
+
+        translator = OpusTranslator()
+
     logger.info(
-        "Сервис собран: модель=%s, гейт=%s, asr=%s",
+        "Сервис собран: модель=%s, гейт=%s, asr=%s, переводчик=%s",
         classifier.name,
         gate is not None,
         transcriber is not None,
+        translator is not None,
     )
-    return ClassifyService(classifier, gate=gate, transcriber=transcriber)
+    return ClassifyService(
+        classifier,
+        gate=gate,
+        transcriber=transcriber,
+        translator=translator,
+    )

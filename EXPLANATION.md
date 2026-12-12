@@ -5,10 +5,12 @@
 **Коммит с результатами:** 4413a41
 **Участник:** Максим Федулаев (один в команде, 100 % работы).
 
-Коротко: система принимает **текст или голосовое сообщение Telegram**,
-распознаёт речь (Vosk), отсекает политику и религию готовым гейтом и
-классифицирует текст как фейк или правду. Сравниваются три модели:
-TF-IDF + `LinearSVC`, GRU на PyTorch и дообученный RuBERT.
+Коротко: система принимает **текст или голосовое сообщение Telegram** на
+русском или английском, распознаёт речь (Vosk), переводит английский на
+русский той же моделью, что использовалась при подготовке датасета,
+отсекает политику и религию готовым гейтом и классифицирует текст как фейк
+или правду. Сравниваются три модели: TF-IDF + `LinearSVC`, GRU на PyTorch
+и дообученный RuBERT.
 
 ---
 
@@ -155,9 +157,9 @@ max_len 48, batch 32, AdamW, lr 3e-5, 3 эпохи, early stopping по macro-F1
 
 - Модель: Vosk Small Russian (ONNX, `sherpa-onnx`), WER ≈ 9.8.
 - Аудио: `demo/asr_fake.mp3` и `demo/asr_real.mp3`.
-- Расшифровки: `demo/asr_fake.txt` («минздрав разрешил лечить простуду
-  мороженым») и `demo/asr_real.txt` («центральный банк сохранил ключевую
-  ставку на прежнем уровне»).
+- Расшифровки: `demo/asr_fake.txt` («учёные выяснили что кофе заменяет сон»)
+  и `demo/asr_real.txt` («центральный банк сохранил ключевую ставку на
+  прежнем уровне»).
 - Проверить без бота: `python scripts/transcribe.py demo/asr_fake.mp3`.
 - Декодирование OGG/Opus/MP3/WAV — PyAV, внешний ffmpeg не нужен.
 
@@ -169,6 +171,10 @@ max_len 48, batch 32, AdamW, lr 3e-5, 3 эпохи, early stopping по macro-F1
 Telegram ──► бот aiogram ──HTTP──► сервер FastAPI
                                      │
                            голосовое → ASR (Vosk)
+                                     │
+                           язык: ru или en?
+                              ├── другой → «только ru/en»
+                              └── en → перевод EN→RU
                                      │
                            gate: политика/религия?
                               ├── да  → «тему не обсуждаем»
@@ -182,6 +188,10 @@ Telegram ──► бот aiogram ──HTTP──► сервер FastAPI
 - **Классификация и ответ (5 б.):** сервер распознаёт речь, проверяет гейт
   и запускает выбранную модель; бот возвращает класс, уверенность и
   расшифровку.
+- **Языки:** русский и английский. Английский переводится моделью
+  `Helsinki-NLP/opus-mt-en-ru` — той же, которой переводили датасет.
+  Остальные языки отклоняются сообщением «Поддерживаются только русский
+  и английский».
 - Эндпоинты: `GET /health`, `POST /classify` (поле `text` или файл `file`).
 - Гейт: `apanc/russian-sensitive-topics`, блокирует `politics` и `religion`
   (порог 0.25). Работает только в проде.
@@ -189,7 +199,7 @@ Telegram ──► бот aiogram ──HTTP──► сервер FastAPI
 Запуск:
 
 ```bash
-uvicorn fake_detector.server.app:app --port 8000
+python -m uvicorn fake_detector.server.app:app --port 8000
 BOT_TOKEN=... python -m fake_detector.bot.main
 ```
 
@@ -198,12 +208,12 @@ BOT_TOKEN=... python -m fake_detector.bot.main
 ## 7. Воспроизводимость
 
 ```bash
-poetry install --extras "ml serve bot asr"
+poetry install --extras "ml serve bot asr translate"
 python scripts/download_vosk.py
 python scripts/train_transformer.py --search
 python scripts/evaluate_all.py
 python scripts/transcribe.py demo/asr_fake.mp3
-uvicorn fake_detector.server.app:app --port 8000
+python -m uvicorn fake_detector.server.app:app --port 8000
 ```
 
 Артефакты: `data/prepared_datasets/final_{train,test}.csv`,
@@ -215,6 +225,9 @@ uvicorn fake_detector.server.app:app --port 8000
 ## 8. Ограничения
 
 - Сильная зависимость от домена (`pubhealth`, `gossipcop` — слабые).
+- Английский текст переводится; качество зависит от перевода, а ASR Vosk
+  распознаёт только русскую речь.
+- На очень коротких сообщениях детектор языка может ошибаться.
 - 99.6 % теста ≤ 20 токенов: мало контекста.
 - Остаточные near-duplicates: 29 строк (0.22 %) с cosine ≥ 0.9.
 - ASR ошибается на шуме и очень коротких фразах.

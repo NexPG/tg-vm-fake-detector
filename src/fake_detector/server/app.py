@@ -47,6 +47,7 @@ def create_app(service: ClassifyService | None = None) -> FastAPI:
             "model": instance.classifier.name,
             "gate": instance.gate is not None,
             "asr": instance.transcriber is not None,
+            "translator": instance.translator is not None,
         }
 
     @app.post("/classify")
