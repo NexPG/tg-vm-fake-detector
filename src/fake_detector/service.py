@@ -313,7 +313,7 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание;
         ``FAKE_DETECTOR_TRANSLATOR`` — ``0``, чтобы отключить перевод EN→RU;
         ``FAKE_DETECTOR_VISION`` — ``0``, чтобы отключить описание изображений;
-        ``FAKE_DETECTOR_IMAGE_MODEL`` — ``svc`` (по умолчанию) или ``same``.
+        ``FAKE_DETECTOR_IMAGE_MODEL`` — ``same`` (по умолчанию, RuBERT) или ``svc``.
 
     Args:
         settings: Настройки путей.
@@ -361,7 +361,7 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
             logger.warning("Описание изображений отключено: %s", error)
 
     image_classifier = None
-    image_kind = os.getenv("FAKE_DETECTOR_IMAGE_MODEL", "svc").lower()
+    image_kind = os.getenv("FAKE_DETECTOR_IMAGE_MODEL", "same").lower()
     if image_kind == "svc":
         try:
             image_classifier = SklearnClassifier()

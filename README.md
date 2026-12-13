@@ -105,7 +105,7 @@ python -m fake_detector.bot.main
 | `OPENCODE_TEXT_MODEL` | `iceman-contributor-free` | текстовая LLM (не для картинок) |
 | `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера для бота |
 | `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
-| `FAKE_DETECTOR_IMAGE_MODEL` | `svc` | классификатор описаний картинок: `svc` или `same` |
+| `FAKE_DETECTOR_IMAGE_MODEL` | `same` | классификатор описаний картинок: `same` (RuBERT) или `svc` |
 | `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
 | `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
