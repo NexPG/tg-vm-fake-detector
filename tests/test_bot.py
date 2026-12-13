@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("aiogram")
 
-from fake_detector.bot.main import format_answer
+from fake_detector.bot.main import format_answer, format_description
 
 
 def test_unsupported_language_message() -> None:
@@ -41,8 +41,15 @@ def test_blocked_answer() -> None:
     assert "не обсуждаем" in text
 
 
-def test_image_answer_includes_description() -> None:
-    """Ответ по картинке содержит описание."""
+def test_description_is_separate_message() -> None:
+    """Описание картинки уходит отдельным сообщением."""
+    text = format_description("На фото инопланетянин")
+    assert text.startswith("Описание изображения:")
+    assert "инопланетянин" in text
+
+
+def test_answer_does_not_duplicate_description() -> None:
+    """В ответе с классом нет повторного описания."""
     text = format_answer(
         {
             "status": "classified",
@@ -51,8 +58,8 @@ def test_image_answer_includes_description() -> None:
             "image_description": "На фото инопланетянин",
         }
     )
-    assert "Описание:" in text
-    assert "инопланетянин" in text
+    assert "Описание:" not in text
+    assert "фейк" in text
 
 
 def test_vision_unavailable_message() -> None:

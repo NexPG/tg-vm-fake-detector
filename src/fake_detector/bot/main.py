@@ -64,12 +64,24 @@ def format_answer(payload: dict[str, object]) -> str:
     transcript = payload.get("transcript")
     if transcript:
         lines.append(f"Расшифровка: {transcript}")
-    description = payload.get("image_description")
-    if description:
-        lines.append(f"Описание: {description[:600]}")
     lines.append("")
     lines.append(DISCLAIMER)
     return "\n".join(lines)
+
+
+def format_description(description: str) -> str:
+    """Форматирует описание изображения для отдельного сообщения.
+
+    Args:
+        description: Текст от vision-модели.
+
+    Returns:
+        Сообщение с описанием, обрезанное под лимит Telegram.
+    """
+    text = description.strip()
+    if len(text) > 3000:
+        text = text[:3000].rstrip() + "…"
+    return f"Описание изображения:\n{text}"
 
 
 async def request_text(client: httpx.AsyncClient, text: str) -> dict[str, object]:
@@ -157,6 +169,9 @@ def build_dispatcher() -> Dispatcher:
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")
             return
+        description = payload.get("image_description")
+        if payload.get("status") == "classified" and description:
+            await message.answer(format_description(str(description)))
         await message.answer(format_answer(payload))
 
     return dispatcher

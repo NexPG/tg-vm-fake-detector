@@ -59,3 +59,11 @@ def test_describe_returns_text(monkeypatch: pytest.MonkeyPatch) -> None:
     assert FakeClient.last_payload["model"] == "test-model"
     prompt = FakeClient.last_payload["messages"][0]["content"][0]["text"]
     assert "Опиши" in prompt
+
+
+def test_prompt_has_safety_rules() -> None:
+    """Промпт запрещает 18+ и мат."""
+    from fake_detector.vision import DEFAULT_PROMPT
+
+    assert "18+" in DEFAULT_PROMPT
+    assert "мат" in DEFAULT_PROMPT
