@@ -14,6 +14,13 @@
 | Нейросеть (PyTorch) | GRU | обучаемые эмбеддинги, 64 токена |
 | Трансформер | `DeepPavlov/rubert-base-cased` | дообучение всех весов |
 
+Кроме трёх моделей из ТЗ обучено ещё несколько вариантов трансформера:
+uncased, conversational, RuModernBERT, BERTA и cased с аугментацией и
+парафразами. Все прогоны с метриками — в таблице ниже. **В проде работает
+последний вариант** (`transformer_rubert_para_2.0.0`): он немного уступает
+на «сыром» тесте, но в разы устойчивее к регистру и пунктуации, что важно
+для реальных сообщений в Telegram.
+
 ## 📊 Результаты на отложенном тесте
 
 | Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC (fake) | ROC-AUC |
@@ -24,6 +31,14 @@
 
 Метрики: accuracy, macro-F1, weighted-F1, PR-AUC (положительный класс —
 `fake`), ROC-AUC. Тест — 13 401 пример, пересечение `text_clean` с train — 0.
+
+**Что стоит в проде.** Не самая высокая accuracy, а самый устойчивый вариант
+— RuBERT cased, дообученный с аугментацией форматирования, 8 148 парафразами
+обратным переводом, label smoothing 0.1 и weight decay 0.01. Тест: 0.8263
+accuracy, 0.8202 macro-F1, 0.8773 PR-AUC, 0.9058 ROC-AUC. На нижнем регистре
+он даёт 0.8168 против 0.7771 у обычного cased, без пунктуации — 0.8094 против
+0.7406. Подробности и цена решения — в разделах про устойчивость и
+аугментацию.
 
 ## 🧪 Все модели, которые пробовали
 
@@ -79,7 +94,7 @@
 | RuBERT conversational | 0.8330 | 0.7905 | 0.7573 | 0.0425 | 0.0757 |
 | RuBERT + paraphrases | 0.8263 | 0.8168 | 0.8094 | 0.0095 | 0.0169 |
 
-> Accuracy на том же тесте, менялся только входной текст. Δ — падение относительно исходного варианта. Uncased не реагирует на регистр (Δ = 0), но остаётся чувствительной к пунктуации.
+> Accuracy на том же тесте, менялся только входной текст. Δ — падение относительно исходного варианта: меньше Δ — устойчивее модель к оформлению.
 <!-- ROBUSTNESS_END -->
 
 ## 🎯 OOD-проба: абсурд против факта
@@ -94,6 +109,49 @@
 
 > Ручной набор `data/probes/ood_claims.csv`: 12 очевидных абсурдов и 12 проверяемых фактов. Это диагностика смысла, не тест.
 <!-- OOD_END -->
+
+## 🧬 Как учили смысл, а не оформление
+
+Обычный RuBERT цеплялся за оформление: на нижнем регистре accuracy падала
+с 0.8363 до 0.7771, без пунктуации — до 0.7406. Чтобы убрать этот короткий
+путь, обучение изменено:
+
+1. **Аугментация форматирования** — к каждому тексту добавлена копия в
+   нижнем регистре без пунктуации (данные ×2).
+2. **Парафразы** — 8 148 перефразировок обратным переводом RU→EN→RU
+   (`Helsinki-NLP/opus-mt-ru-en` + `opus-mt-en-ru`). Парафразы валидационных
+   текстов исключены, чтобы не подглядывать в отложенную выборку.
+3. **Регуляризация** — `label smoothing 0.1`, `weight decay 0.01`,
+   опционально `R-Drop` (симметричная KL-регуляризация).
+4. **Early stopping** по macro-F1 на групповой валидации.
+
+Воспроизведение:
+
+```bash
+python scripts/build_paraphrases.py --limit 10000 --device cuda
+python scripts/train_transformer.py \
+  --model DeepPavlov/rubert-base-cased \
+  --augment format \
+  --augment-file data/prepared_datasets/paraphrases_train.csv \
+  --label-smoothing 0.1 --weight-decay 0.01 \
+  --out artifacts/transformer_rubert_para_2.0.0 \
+  --report reports/transformer_rubert_para_metrics.json
+```
+
+Переключение модели без кода — через `.env`:
+
+```env
+FAKE_DETECTOR_TRANSFORMER_DIR=artifacts/transformer_rubert_para_2.0.0
+FAKE_DETECTOR_ENSEMBLE=0
+```
+
+`FAKE_DETECTOR_ENSEMBLE=1` включает усреднение P(fake) по трём вариантам
+оформления — полезно для старого cased-артефакта, новой модели не нужно.
+
+**Граница метода.** На ручной OOD-пробе (12 абсурдов, 12 фактов) обе модели
+дают ~0.42–0.46, то есть уровень угадывания. Аугментация и регуляризация
+убирают зависимость от стиля, но не добавляют знаний о мире: проверка
+«Земля плоская» или «метро до Луны» требует внешнего источника фактов.
 
 ## 🧭 Как устроена система
 
@@ -131,8 +189,9 @@ Telegram: текст, голосовое или картинка
 - **Гейт** — готовая модель `apanc/russian-sensitive-topics`; блокирует
   `politics` и `religion` (порог 0.25). Работает только в проде, в обучении
   не участвует.
-- **Классификатор для бота** — **RuBERT** (выбран по валидации);
-  сравнение всех трёх моделей — на одном тесте.
+- **Классификатор для бота** — **RuBERT с аугментацией и парафразами**
+  (`transformer_rubert_para_2.0.0`); обычный cased остаётся в таблице как
+  baseline. Модель задаётся в `.env` через `FAKE_DETECTOR_TRANSFORMER_DIR`.
 
 ## ✅ Что нужно
 
@@ -141,9 +200,9 @@ Telegram: текст, голосовое или картинка
 - `OPENCODE_API_KEY` — ключ [OpenCode Console](https://opencode.ai/console)
   (нужен для описания картинок; текст и голос работают и без него).
 - Интернет для первой загрузки Vosk, гейта, переводчика и RuBERT.
-- Локальные артефакты в `artifacts/` (`transformer_rubert_2.0.0` и
-  `fake_news_detector_2.0.0.joblib`) — в git они не входят; на чистом клоне
-  обучите их командами ниже.
+- Локальные артефакты в `artifacts/` (`transformer_rubert_para_2.0.0`,
+  `transformer_rubert_2.0.0` и `fake_news_detector_2.0.0.joblib`) — в git они
+  не входят; на чистом клоне обучите их командами ниже.
 
 ## 🚀 Быстрый старт
 
@@ -159,6 +218,11 @@ python scripts/download_vosk.py
 
 # 3. Обучение и сравнение (если артефактов нет локально)
 python scripts/train_transformer.py --search
+python scripts/build_paraphrases.py --limit 10000 --device cuda
+python scripts/train_transformer.py --augment format \
+  --augment-file data/prepared_datasets/paraphrases_train.csv \
+  --label-smoothing 0.1 --weight-decay 0.01 \
+  --out artifacts/transformer_rubert_para_2.0.0
 python scripts/evaluate_all.py
 
 # 4. Сервер
@@ -188,7 +252,8 @@ python -m fake_detector.bot.main
 | `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера для бота |
 | `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
 | `FAKE_DETECTOR_IMAGE_MODEL` | `same` | классификатор описаний картинок: `same` (RuBERT) или `svc` |
-| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
+| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_para_2.0.0` | каталог RuBERT |
+| `FAKE_DETECTOR_ENSEMBLE` | `0` | `1` — усреднять P(fake) по вариантам оформления |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
 | `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
 | `FAKE_DETECTOR_ASR_EN_DIR` | `models/vosk/vosk-model-small-en` | английская ASR-модель |
@@ -222,16 +287,17 @@ python -m fake_detector.bot.main
 │   ├── registry.py             # версии моделей
 │   └── cli.py                  # командный интерфейс
 │
-├── scripts/                    # обучение, оценка, ASR, загрузка модели
+├── scripts/                    # обучение, аугментация, оценка, ASR
 ├── code/                       # ноутбуки с выводами
-├── data/prepared_datasets/     # final_train.csv / final_test.csv
+├── data/prepared_datasets/     # final_train.csv / final_test.csv, парафразы
+├── data/probes/                # ручная OOD-проба: абсурд против факта
 ├── configs/                    # model_selection.json, карта тем гейта
-├── artifacts/                  # SVC-артефакт, production.json
-├── reports/                    # метрики и примеры ошибок
+├── artifacts/                  # модели, SVC-артефакт, production.json
+├── reports/                    # метрики, устойчивость, OOD-проба, ошибки
 ├── demo/                       # аудио, расшифровки, картинки для демо
 ├── models/                     # Vosk и RuBERT (в git не попадают)
 ├── tests/                      # pytest
-├── docs/                       # model_card, EXPLANATION, BPMN
+├── docs/                       # model_card, EXPLANATION, MODEL_RESEARCH, BPMN
 ├── .env.example                # шаблон секретов (сам .env не коммитится)
 ├── CONTRIBUTING.md             # соглашения о коммитах
 └── README.md
@@ -244,6 +310,10 @@ python -m fake_detector.bot.main
   группы `text_clean`; пересечение train/test — **0**.
 - Валидация — групповые фолды внутри train; тест открывается один раз.
 - Политика и религия в данных **не вырезались** — их отсекает гейт в проде.
+- Парафразы (`paraphrases_train.csv`) — производная аугментация, не часть
+  официального сплита; валидационные тексты в неё не попадают.
+- `data/probes/ood_claims.csv` — ручная диагностика (12 абсурдов, 12 фактов),
+  не тест и не train.
 
 ## 🛠 Команды
 
@@ -254,6 +324,17 @@ python -m fake_detector.cli predict "Учёные изобрели таблет�
 
 # Сравнение трёх моделей на тесте
 python scripts/evaluate_all.py
+
+# Устойчивость к регистру и пунктуации, OOD-проба
+python scripts/evaluate_case_robustness.py
+python scripts/evaluate_ood_probe.py
+
+# Аугментация парафразами и обучение прод-модели
+python scripts/build_paraphrases.py --limit 10000 --device cuda
+python scripts/train_transformer.py --augment format \
+  --augment-file data/prepared_datasets/paraphrases_train.csv \
+  --label-smoothing 0.1 --weight-decay 0.01 \
+  --out artifacts/transformer_rubert_para_2.0.0
 
 # Распознавание речи
 python scripts/transcribe.py demo/asr_fake.mp3
@@ -285,6 +366,7 @@ black .
 |---|---|
 | [`docs/model_card.md`](docs/model_card.md) | назначение, данные, метрики, ограничения |
 | [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот, картинки |
+| [`docs/MODEL_RESEARCH.md`](docs/MODEL_RESEARCH.md) | поиск архитектур, аугментация и регуляризация |
 | [`docs/Model_BPMN.md`](docs/Model_BPMN.md) | место модели в процессе |
 | [`docs/Model_retrain_BPMN.md`](docs/Model_retrain_BPMN.md) | триггеры и регламент переобучения |
 | [`docs/README.md`](docs/README.md) | индекс документации |

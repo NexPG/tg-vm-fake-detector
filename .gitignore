@@ -78,6 +78,12 @@ reports/*
 !reports/classic_models_metrics.json
 !reports/cnn_metrics.json
 !reports/case_robustness.json
+!reports/transformer_rubert_para_metrics.json
+!reports/transformer_rubert_conv_metrics.json
+!reports/ood_probe.json
+!reports/classic_ood_probe.json
+!reports/ensemble_eval.json
+!reports/learning_curve.json
 
 # ── Данные ─────────────────────────────────────────────────────────────────
 # Сырые датасеты НЕ коммитятся: они лицензированы и весят сотни МБ.

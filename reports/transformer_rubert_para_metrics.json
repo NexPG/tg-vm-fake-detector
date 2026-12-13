@@ -1,0 +1,131 @@
+{
+  "model": "DeepPavlov/rubert-base-cased",
+  "fine_tuned": "all weights",
+  "max_length": 48,
+  "augment": "format",
+  "augment_file": "data/prepared_datasets/paraphrases_train.csv",
+  "best_epoch": 2,
+  "learning_rate": 3e-05,
+  "threshold": 0.72,
+  "val_accuracy": 0.8194045442674327,
+  "history": [
+    {
+      "epoch": 1.0,
+      "train_loss": 0.5155063904882133,
+      "learning_rate": 2.2221423436376707e-05,
+      "val_accuracy": 0.815617654740141,
+      "val_macro_f1": 0.8131161081872703
+    },
+    {
+      "epoch": 2.0,
+      "train_loss": 0.3263192647957794,
+      "learning_rate": 1.1110711718188354e-05,
+      "val_accuracy": 0.8183598850874902,
+      "val_macro_f1": 0.8152152785568253
+    },
+    {
+      "epoch": 3.0,
+      "train_loss": 0.2463088258835769,
+      "learning_rate": 0.0,
+      "val_accuracy": 0.8147035779576913,
+      "val_macro_f1": 0.8112423406834806
+    }
+  ],
+  "test": {
+    "accuracy": 0.826281620774569,
+    "precision_fake": 0.8270821311790729,
+    "recall_fake": 0.7505672892302322,
+    "f1_fake": 0.7869692532942899,
+    "precision_real": 0.8257742014142891,
+    "recall_real": 0.8828206465067779,
+    "f1_real": 0.8533450926042585,
+    "macro_f1": 0.8201571729492743,
+    "weighted_f1": 0.824969062203034,
+    "roc_auc": 0.9057858723640639,
+    "pr_auc_fake": 0.877310905877952,
+    "accuracy_ci_low": 0.8197736804777492,
+    "accuracy_ci_high": 0.8326025475263173
+  },
+  "confusion": [
+    [
+      6773,
+      899
+    ],
+    [
+      1429,
+      4300
+    ]
+  ],
+  "per_source": [
+    {
+      "source": "pubhealth_test",
+      "n": 229,
+      "fake_n": 112,
+      "accuracy": 0.6812227074235808,
+      "f1_fake": 0.6439024390243903
+    },
+    {
+      "source": "pubhealth_train",
+      "n": 1836,
+      "fake_n": 848,
+      "accuracy": 0.7129629629629629,
+      "f1_fake": 0.6610932475884245
+    },
+    {
+      "source": "pubhealth_dev",
+      "n": 229,
+      "fake_n": 106,
+      "accuracy": 0.7379912663755459,
+      "f1_fake": 0.7087378640776699
+    },
+    {
+      "source": "gossipcop",
+      "n": 1915,
+      "fake_n": 933,
+      "accuracy": 0.7509138381201045,
+      "f1_fake": 0.7202346041055718
+    },
+    {
+      "source": "panorama",
+      "n": 157,
+      "fake_n": 157,
+      "accuracy": 0.802547770700637,
+      "f1_fake": 0.8904593639575972
+    },
+    {
+      "source": "onion_huffpost",
+      "n": 5456,
+      "fake_n": 2626,
+      "accuracy": 0.8366935483870968,
+      "f1_fake": 0.8257383141013104
+    },
+    {
+      "source": "train_stances",
+      "n": 784,
+      "fake_n": 353,
+      "accuracy": 0.8635204081632653,
+      "f1_fake": 0.8451519536903039
+    },
+    {
+      "source": "test_stances",
+      "n": 198,
+      "fake_n": 86,
+      "accuracy": 0.8737373737373737,
+      "f1_fake": 0.8502994011976048
+    },
+    {
+      "source": "danya_train",
+      "n": 1077,
+      "fake_n": 508,
+      "accuracy": 0.8922934076137419,
+      "f1_fake": 0.8818737270875764
+    },
+    {
+      "source": "nplus1",
+      "n": 1520,
+      "fake_n": 0,
+      "accuracy": 0.9861842105263158,
+      "f1_fake": 0.0
+    }
+  ]
+}

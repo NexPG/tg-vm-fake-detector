@@ -1,0 +1,112 @@
+{
+  "RuBERT cased": {
+    "threshold": 0.4699999999999999,
+    "test_single": {
+      "accuracy": 0.8363,
+      "macro_f1": 0.8333,
+      "f1_fake": 0.8112,
+      "roc_auc": 0.9166,
+      "pr_auc_fake": 0.8895
+    },
+    "test_ensemble": {
+      "accuracy": 0.795,
+      "macro_f1": 0.791,
+      "f1_fake": 0.7619,
+      "roc_auc": 0.8874,
+      "pr_auc_fake": 0.8548
+    },
+    "robustness": {
+      "raw": {
+        "accuracy": 0.795,
+        "macro_f1": 0.791,
+        "f1_fake": 0.7619,
+        "roc_auc": 0.8874,
+        "pr_auc_fake": 0.8548,
+        "mean_shift": 0.0
+      },
+      "lower": {
+        "accuracy": 0.7752,
+        "macro_f1": 0.7697,
+        "f1_fake": 0.7341,
+        "roc_auc": 0.8494,
+        "pr_auc_fake": 0.8053,
+        "mean_shift": 0.0462
+      },
+      "no_punct": {
+        "accuracy": 0.7406,
+        "macro_f1": 0.7377,
+        "f1_fake": 0.7102,
+        "roc_auc": 0.8242,
+        "pr_auc_fake": 0.7714,
+        "mean_shift": 0.0895
+      }
+    },
+    "ood": {
+      "single": {
+        "accuracy": 0.417,
+        "absurd_as_real": 8,
+        "real_as_fake": 6
+      },
+      "ensemble": {
+        "accuracy": 0.333,
+        "absurd_as_real": 6,
+        "real_as_fake": 10
+      }
+    }
+  },
+  "RuBERT + paraphrases": {
+    "threshold": 0.72,
+    "test_single": {
+      "accuracy": 0.8263,
+      "macro_f1": 0.8202,
+      "f1_fake": 0.787,
+      "roc_auc": 0.9058,
+      "pr_auc_fake": 0.8773
+    },
+    "test_ensemble": {
+      "accuracy": 0.8204,
+      "macro_f1": 0.812,
+      "f1_fake": 0.7724,
+      "roc_auc": 0.9034,
+      "pr_auc_fake": 0.8755
+    },
+    "robustness": {
+      "raw": {
+        "accuracy": 0.8204,
+        "macro_f1": 0.812,
+        "f1_fake": 0.7724,
+        "roc_auc": 0.9034,
+        "pr_auc_fake": 0.8755,
+        "mean_shift": 0.0
+      },
+      "lower": {
+        "accuracy": 0.8143,
+        "macro_f1": 0.8058,
+        "f1_fake": 0.7651,
+        "roc_auc": 0.8985,
+        "pr_auc_fake": 0.8702,
+        "mean_shift": 0.0177
+      },
+      "no_punct": {
+        "accuracy": 0.8094,
+        "macro_f1": 0.802,
+        "f1_fake": 0.7635,
+        "roc_auc": 0.8915,
+        "pr_auc_fake": 0.8591,
+        "mean_shift": 0.0332
+      }
+    },
+    "ood": {
+      "single": {
+        "accuracy": 0.458,
+        "absurd_as_real": 8,
+        "real_as_fake": 5
+      },
+      "ensemble": {
+        "accuracy": 0.375,
+        "absurd_as_real": 9,
+        "real_as_fake": 6
+      }
+    }
+  }
+}
