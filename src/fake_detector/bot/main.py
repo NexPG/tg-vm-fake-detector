@@ -61,6 +61,9 @@ def format_answer(payload: dict[str, object]) -> str:
         lines.append("Язык: английский → русский")
     if isinstance(confidence, (int, float)):
         lines.append(f"Уверенность: {confidence:.2f}")
+    prob_fake = payload.get("prob_fake")
+    if isinstance(prob_fake, (int, float)):
+        lines.append(f"P(фейк): {prob_fake:.2f}")
     transcript = payload.get("transcript")
     if transcript:
         lines.append(f"Расшифровка: {transcript}")

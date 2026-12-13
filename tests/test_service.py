@@ -243,3 +243,5 @@ def test_image_uses_separate_classifier() -> None:
     result = service.classify_image(b"image")
     assert result["class_name"] == "real"
     assert result["model"] == "image-svc"
+    assert result["prob_fake"] == pytest.approx(0.2)
+    assert result["confidence"] == pytest.approx(0.8)

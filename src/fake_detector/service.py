@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from fake_detector.config import (
     CLASS_NAMES,
+    LABEL_FAKE,
     PROJECT_ROOT,
     SUPPORTED_LANGUAGES,
     Settings,
@@ -228,6 +229,16 @@ class ClassifyService:
                 }
 
         prediction = (classifier or self.classifier).predict(working_text)
+        prob_fake = float(prediction.confidence)
+        class_confidence = (
+            prob_fake if prediction.label == LABEL_FAKE else 1.0 - prob_fake
+        )
+        logger.info(
+            "Класс: %s, P(fake)=%.3f, язык=%s",
+            CLASS_NAMES[prediction.label],
+            prob_fake,
+            language,
+        )
         return {
             "status": "classified",
             "language": language,
@@ -238,7 +249,9 @@ class ClassifyService:
             "label": prediction.label,
             "class_name": CLASS_NAMES[prediction.label],
             "score": round(prediction.score, 6),
-            "confidence": round(prediction.confidence, 6),
+            "prob_fake": round(prob_fake, 6),
+            "prob_real": round(1.0 - prob_fake, 6),
+            "confidence": round(class_confidence, 6),
             "threshold": round(prediction.threshold, 6),
             "model": prediction.model,
         }

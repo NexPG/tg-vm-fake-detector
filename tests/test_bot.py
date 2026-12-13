@@ -66,3 +66,17 @@ def test_vision_unavailable_message() -> None:
     """Без OpenCode бот честно сообщает об этом."""
     text = format_answer({"status": "vision_unavailable"})
     assert "OpenCode" in text
+
+
+def test_real_answer_shows_class_confidence() -> None:
+    """Для «правды» уверенность — это 1 − P(фейк)."""
+    text = format_answer(
+        {
+            "status": "classified",
+            "class_name": "real",
+            "confidence": 1.0,
+            "prob_fake": 0.0,
+        }
+    )
+    assert "Уверенность: 1.00" in text
+    assert "P(фейк): 0.00" in text
