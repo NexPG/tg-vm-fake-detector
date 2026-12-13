@@ -74,6 +74,9 @@ reports/*
 !reports/model_comparison.json
 !reports/error_examples.json
 !reports/transformer_metrics.json
+!reports/transformer_uncased_metrics.json
+!reports/classic_models_metrics.json
+!reports/cnn_metrics.json
 
 # ── Данные ─────────────────────────────────────────────────────────────────
 # Сырые датасеты НЕ коммитятся: они лицензированы и весят сотни МБ.
