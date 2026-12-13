@@ -64,6 +64,17 @@ Telegram: текст, голосовое или картинка
 - **Классификатор для бота** — **RuBERT** (выбран по валидации);
   сравнение всех трёх моделей — на одном тесте.
 
+## ✅ Что нужно
+
+- Python 3.11+ и Poetry.
+- `BOT_TOKEN` — токен бота от [@BotFather](https://t.me/BotFather).
+- `OPENCODE_API_KEY` — ключ [OpenCode Console](https://opencode.ai/console)
+  (нужен для описания картинок; текст и голос работают и без него).
+- Интернет для первой загрузки Vosk, гейта, переводчика и RuBERT.
+- Локальные артефакты в `artifacts/` (`transformer_rubert_2.0.0` и
+  `fake_news_detector_2.0.0.joblib`) — в git они не входят; на чистом клоне
+  обучите их командами ниже.
+
 ## 🚀 Быстрый старт
 
 ```bash
@@ -76,7 +87,7 @@ poetry install --extras "ml serve bot asr translate"
 # 2. Модели распознавания речи (русская и английская)
 python scripts/download_vosk.py
 
-# 3. Обучение и сравнение (по желанию; артефакты уже в репозитории)
+# 3. Обучение и сравнение (если артефактов нет локально)
 python scripts/train_transformer.py --search
 python scripts/evaluate_all.py
 
