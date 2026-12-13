@@ -42,7 +42,7 @@ class OpenCodeVisionDescriber:
         base_url: str | None = None,
         model: str | None = None,
         timeout: float = 60.0,
-        max_tokens: int = 2000,
+        max_tokens: int = 6000,
         prompt: str = DEFAULT_PROMPT,
     ) -> None:
         """Сохраняет настройки клиента.
@@ -129,11 +129,19 @@ class OpenCodeVisionDescriber:
             raise RuntimeError(f"OpenCode vision недоступен: {error}") from error
 
         data = response.json()
-        content = data["choices"][0]["message"]["content"]
+        choice = data["choices"][0]
+        content = choice["message"].get("content")
         if isinstance(content, list):
             content = " ".join(
                 part.get("text", "") for part in content if isinstance(part, dict)
             )
-        text = str(content).strip()
+        text = "" if content is None else str(content).strip()
+        if not text:
+            usage = data.get("usage", {})
+            raise RuntimeError(
+                "OpenCode вернул пустое описание "
+                f"(finish_reason={choice.get('finish_reason')}, "
+                f"completion_tokens={usage.get('completion_tokens')})"
+            )
         logger.info("Описание изображения: %r", text[:200])
         return text
