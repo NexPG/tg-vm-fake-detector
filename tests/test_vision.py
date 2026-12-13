@@ -57,3 +57,5 @@ def test_describe_returns_text(monkeypatch: pytest.MonkeyPatch) -> None:
     assert text == "На фото изображён инопланетянин."
     assert FakeClient.last_payload is not None
     assert FakeClient.last_payload["model"] == "test-model"
+    prompt = FakeClient.last_payload["messages"][0]["content"][0]["text"]
+    assert "Опиши" in prompt

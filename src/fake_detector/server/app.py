@@ -50,6 +50,11 @@ def create_app(service: ClassifyService | None = None) -> FastAPI:
             "asr": instance.transcriber is not None,
             "translator": instance.translator is not None,
             "vision": instance.describer is not None,
+            "image_model": (
+                instance.image_classifier.name
+                if instance.image_classifier
+                else instance.classifier.name
+            ),
         }
 
     @app.post("/classify")

@@ -139,17 +139,20 @@ class ClassifyService:
         translator: Any = None,
         detector: Any = None,
         describer: Any = None,
+        image_classifier: Classifier | None = None,
     ) -> None:
         """Собирает сервис из готовых компонентов.
 
         Args:
-            classifier: Классификатор фейков.
+            classifier: Классификатор фейков для текста и голоса.
             gate: Гейт чувствительных тем; ``None`` — не проверять.
             transcriber: Объект с методом ``transcribe(source) -> str``.
             translator: Объект с методом ``translate(text) -> str``.
             detector: Функция определения языка; по умолчанию
                 :func:`fake_detector.language.detect_language`.
             describer: Объект с методом ``describe(image, mime_type) -> str``.
+            image_classifier: Отдельный классификатор для описаний картинок;
+                ``None`` — использовать основной.
         """
         self.classifier = classifier
         self.gate = gate
@@ -157,13 +160,18 @@ class ClassifyService:
         self.translator = translator
         self.detector = detector or detect_language
         self.describer = describer
+        self.image_classifier = image_classifier
 
     # ── Текст ───────────────────────────────────────────────────────────────
-    def classify_text(self, text: str) -> dict[str, object]:
+    def classify_text(
+        self, text: str, *, classifier: Classifier | None = None
+    ) -> dict[str, object]:
         """Проверяет текст гейтом и классифицирует.
 
         Args:
             text: Текст сообщения.
+            classifier: Переопределить классификатор (например, SVC для
+                описаний картинок); по умолчанию — основной.
 
         Returns:
             Словарь ответа для API.
@@ -219,7 +227,7 @@ class ClassifyService:
                     "reason": gate_result.reason,
                 }
 
-        prediction = self.classifier.predict(working_text)
+        prediction = (classifier or self.classifier).predict(working_text)
         return {
             "status": "classified",
             "language": language,
@@ -291,7 +299,7 @@ class ClassifyService:
                 "status": "vision_empty",
                 "reason": "Модель не смогла описать изображение.",
             }
-        result = self.classify_text(description)
+        result = self.classify_text(description, classifier=self.image_classifier)
         result["image_description"] = description
         return result
 
@@ -304,7 +312,8 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         ``FAKE_DETECTOR_GATE`` — ``0``, чтобы отключить гейт;
         ``FAKE_DETECTOR_ASR`` — ``0``, чтобы отключить распознавание;
         ``FAKE_DETECTOR_TRANSLATOR`` — ``0``, чтобы отключить перевод EN→RU;
-        ``FAKE_DETECTOR_VISION`` — ``0``, чтобы отключить описание изображений.
+        ``FAKE_DETECTOR_VISION`` — ``0``, чтобы отключить описание изображений;
+        ``FAKE_DETECTOR_IMAGE_MODEL`` — ``svc`` (по умолчанию) или ``same``.
 
     Args:
         settings: Настройки путей.
@@ -351,9 +360,19 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         except RuntimeError as error:
             logger.warning("Описание изображений отключено: %s", error)
 
+    image_classifier = None
+    image_kind = os.getenv("FAKE_DETECTOR_IMAGE_MODEL", "svc").lower()
+    if image_kind == "svc":
+        try:
+            image_classifier = SklearnClassifier()
+        except FileNotFoundError as error:
+            logger.warning("SVC для картинок недоступен: %s", error)
+
     logger.info(
-        "Сервис собран: модель=%s, гейт=%s, asr=%s, переводчик=%s, vision=%s",
+        "Сервис собран: модель=%s, image=%s, гейт=%s, asr=%s, "
+        "переводчик=%s, vision=%s",
         classifier.name,
+        image_classifier.name if image_classifier else classifier.name,
         gate is not None,
         transcriber is not None,
         translator is not None,
@@ -365,4 +384,5 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         transcriber=transcriber,
         translator=translator,
         describer=describer,
+        image_classifier=image_classifier,
     )

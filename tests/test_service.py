@@ -221,3 +221,25 @@ def test_image_describer_error() -> None:
     result = service.classify_image(b"image")
     assert result["status"] == "vision_error"
     assert "provider down" in str(result["reason"])
+
+
+def test_image_uses_separate_classifier() -> None:
+    """Для описаний картинок можно задать отдельный классификатор."""
+
+    class ImageClassifier:
+        name = "image-svc"
+
+        def predict(self, text: str) -> ModelPrediction:
+            return ModelPrediction(
+                label=0, score=-1.0, confidence=0.2, threshold=0.5, model=self.name
+            )
+
+    service = ClassifyService(
+        DummyClassifier(),
+        describer=DummyDescriber("На фото летающая тарелка"),
+        detector=lambda _: "ru",
+        image_classifier=ImageClassifier(),
+    )
+    result = service.classify_image(b"image")
+    assert result["class_name"] == "real"
+    assert result["model"] == "image-svc"
