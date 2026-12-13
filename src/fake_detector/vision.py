@@ -16,7 +16,7 @@ import os
 logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://opencode.ai/inference/openai/v1"
-DEFAULT_MODEL = "mimo-v2.6-flash-free"
+DEFAULT_MODEL = "hy4-flash-free"
 DEFAULT_PROMPT = (
     "Опиши изображение кратко на русском языке. Что изображено, какой текст "
     "на картинке, есть ли признаки абсурда, монтажа, сатиры или подделки. "

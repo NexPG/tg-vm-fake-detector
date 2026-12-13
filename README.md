@@ -101,8 +101,8 @@ python -m fake_detector.bot.main
 | `BOT_TOKEN` | — | токен Telegram-бота |
 | `OPENCODE_API_KEY` | — | ключ OpenCode для описания картинок |
 | `OPENCODE_BASE_URL` | `https://opencode.ai/inference/openai/v1` | API OpenCode |
-| `OPENCODE_VISION_MODEL` | `mimo-v2.6-flash-free` | vision-модель для картинок |
-| `OPENCODE_TEXT_MODEL` | `iceman-free` | текстовая LLM (не для картинок) |
+| `OPENCODE_VISION_MODEL` | `hy4-flash-free` | vision-модель для картинок |
+| `OPENCODE_TEXT_MODEL` | `iceman-contributor-free` | текстовая LLM (не для картинок) |
 | `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера для бота |
 | `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
 | `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_2.0.0` | каталог RuBERT |
