@@ -49,7 +49,7 @@ def transformer_validation_row(
         macro,
         None,
         None,
-        note if report else "обучается",
+        note if report else "не завершено",
     )
 
 
@@ -68,6 +68,7 @@ def main() -> None:
     conv = load("transformer_rubert_conv_metrics.json")
     modern = load("transformer_modernbert_metrics.json")
     berta = load("transformer_berta_metrics.json")
+    para = load("transformer_rubert_para_metrics.json")
     robustness = load("case_robustness.json")
     ood = load("ood_probe.json")
     final = load("final_metrics.json")
@@ -150,7 +151,7 @@ def main() -> None:
             ),
             None,
             None,
-            "финальная модель для бота",
+            "сильный baseline",
         ),
         (
             "RuBERT uncased",
@@ -173,6 +174,11 @@ def main() -> None:
             "augment both + label smoothing + AdamW",
         ),
         transformer_validation_row("BERTA", berta, "соцсети, augment both"),
+        transformer_validation_row(
+            "RuBERT + paraphrases",
+            para,
+            "в боте: устойчива к оформлению",
+        ),
     ]
 
     def validation_table() -> str:
@@ -202,7 +208,7 @@ def main() -> None:
     )
     for key, name, family, note in (
         ("GRU", "GRU", "PyTorch", "нейросеть для сравнения"),
-        ("RuBERT", "RuBERT cased", "трансформер", "финальная модель для бота"),
+        ("RuBERT", "RuBERT cased", "трансформер", "сильный baseline"),
     ):
         test_rows.append(
             (name, family, comparison.get(key, {}).get("metrics", {}), note)
@@ -223,13 +229,18 @@ def main() -> None:
         ),
         ("RuModernBERT", modern, "augment both + label smoothing + AdamW"),
         ("BERTA", berta, "соцсети, augment both"),
+        (
+            "RuBERT + paraphrases",
+            para,
+            "в боте: устойчива к оформлению",
+        ),
     ):
         test_rows.append(
             (
                 title,
                 "трансформер",
                 report.get("test", {}),
-                note if report else "обучается",
+                note if report else "не завершено",
             )
         )
     test_rows.append(

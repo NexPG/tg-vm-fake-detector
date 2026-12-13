@@ -112,7 +112,11 @@ def augment_texts(
 
 
 def append_augment_file(
-    texts: list[str], labels: np.ndarray, path: str | None
+    texts: list[str],
+    labels: np.ndarray,
+    path: str | None,
+    *,
+    exclude: set[str] | None = None,
 ) -> tuple[list[str], np.ndarray]:
     """Добавляет к выборке парафразы из CSV.
 
@@ -120,6 +124,8 @@ def append_augment_file(
         texts: Текущие тексты.
         labels: Текущие метки.
         path: Путь к CSV с колонками ``text`` и ``label`` или ``None``.
+        exclude: Исходные тексты, чьи парафразы нельзя добавлять
+            (валидация), чтобы не подглядывать в отложенную выборку.
 
     Returns:
         Кортеж ``(texts, labels)``.
@@ -127,6 +133,10 @@ def append_augment_file(
     if not path:
         return texts, labels
     frame = pd.read_csv(ROOT / path)
+    if exclude and "original" in frame.columns:
+        before = len(frame)
+        frame = frame[~frame["original"].isin(exclude)]
+        logger.info("Парафразы: исключено %d строк из валидации", before - len(frame))
     extra_texts = frame["text"].astype(str).tolist()
     extra_labels = frame["label"].to_numpy()
     logger.info("Парафразы: +%d текстов из %s", len(extra_texts), path)
@@ -229,7 +239,7 @@ def main() -> None:
         fit_texts, fit_labels = augment_texts(fit_texts, fit_labels, args.augment)
         logger.info("Аугментация (%s): fit -> %d", args.augment, len(fit_texts))
     fit_texts, fit_labels = append_augment_file(
-        fit_texts, fit_labels, args.augment_file
+        fit_texts, fit_labels, args.augment_file, exclude=set(val["text"].tolist())
     )
 
     lr = args.lr

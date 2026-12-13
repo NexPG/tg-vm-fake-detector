@@ -119,11 +119,10 @@ class TransformerClassifier:
 
         default = PROJECT_ROOT / "artifacts" / "transformer_rubert_2.0.0"
         env = os.getenv("FAKE_DETECTOR_TRANSFORMER_DIR")
-        self.name = "rubert-base-cased"
-        self._model = TransformerTextModel.load(
-            directory or (Path(env) if env else default)
-        )
-        self._ensemble = os.getenv("FAKE_DETECTOR_ENSEMBLE", "1") != "0"
+        target = directory or (Path(env) if env else default)
+        self.name = Path(target).name
+        self._model = TransformerTextModel.load(target)
+        self._ensemble = os.getenv("FAKE_DETECTOR_ENSEMBLE", "0") != "0"
 
     def predict(self, text: str) -> ModelPrediction:
         """Классифицирует текст, усредняя варианты оформления.

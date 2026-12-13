@@ -91,63 +91,74 @@ def main() -> None:
     args = parse_args()
     train = load_dataset(ROOT / "data" / "prepared_datasets" / "final_train.csv")
     per_group = max(1, args.limit // (2 * train["source"].nunique()))
-    sample = (
-        train.groupby(["source", "label"], group_keys=False)
-        .apply(
-            lambda group: group.sample(n=min(len(group), per_group), random_state=SEED)
-        )
-        .reset_index(drop=True)
-    )
+    parts = [
+        group.sample(n=min(len(group), per_group), random_state=SEED)
+        for _, group in train.groupby(["source", "label"])
+    ]
+    sample = pd.concat(parts).reset_index(drop=True)
     logger.info("взято %d текстов", len(sample))
 
     cache_dir = ROOT / "data" / "prepared_datasets" / "paraphrase_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     english_path = cache_dir / "en.csv"
+    russian_path = cache_dir / "ru.csv"
     if args.restart:
-        for path in (english_path, cache_dir / "ru.csv"):
+        for path in (english_path, russian_path):
             path.unlink(missing_ok=True)
 
-    forward_tokenizer = MarianTokenizer.from_pretrained(RU_EN)
-    forward_model = MarianMTModel.from_pretrained(RU_EN).to(args.device).eval()
-    started = time.perf_counter()
-    translate_stream(
-        sample["text"].tolist(),
-        forward_tokenizer,
-        forward_model,
-        args.device,
-        args.batch_size,
-        english_path,
-    )
-    logger.info("RU→EN за %.1f c", time.perf_counter() - started)
-    del forward_model, forward_tokenizer
+    def rows(path: Path) -> int:
+        if not path.exists():
+            return 0
+        return len(pd.read_csv(path, usecols=["translated"]))
+
+    if rows(english_path) < len(sample):
+        forward_tokenizer = MarianTokenizer.from_pretrained(RU_EN)
+        forward_model = MarianMTModel.from_pretrained(RU_EN).to(args.device).eval()
+        started = time.perf_counter()
+        translate_stream(
+            sample["text"].tolist(),
+            forward_tokenizer,
+            forward_model,
+            args.device,
+            args.batch_size,
+            english_path,
+        )
+        logger.info("RU→EN за %.1f c", time.perf_counter() - started)
+        del forward_model, forward_tokenizer
+    else:
+        logger.info("RU→EN уже готов, пропускаю")
 
     english = pd.read_csv(english_path)["translated"].astype(str).tolist()
-    backward_tokenizer = MarianTokenizer.from_pretrained(EN_RU)
-    backward_model = MarianMTModel.from_pretrained(EN_RU).to(args.device).eval()
-    started = time.perf_counter()
-    translate_stream(
-        english,
-        backward_tokenizer,
-        backward_model,
-        args.device,
-        args.batch_size,
-        cache_dir / "ru.csv",
-    )
-    logger.info("EN→RU за %.1f c", time.perf_counter() - started)
-    del backward_model, backward_tokenizer
+    if rows(russian_path) < len(english):
+        backward_tokenizer = MarianTokenizer.from_pretrained(EN_RU)
+        backward_model = MarianMTModel.from_pretrained(EN_RU).to(args.device).eval()
+        started = time.perf_counter()
+        translate_stream(
+            english,
+            backward_tokenizer,
+            backward_model,
+            args.device,
+            args.batch_size,
+            russian_path,
+        )
+        logger.info("EN→RU за %.1f c", time.perf_counter() - started)
+        del backward_model, backward_tokenizer
+    else:
+        logger.info("EN→RU уже готов, пропускаю")
 
     result = pd.DataFrame(
         {
-            "text": pd.read_csv(cache_dir / "ru.csv")["translated"]
+            "text": pd.read_csv(russian_path)["translated"]
             .astype(str)
             .iloc[: len(sample)],
+            "original": sample["text"].astype(str),
             "label": sample["label"],
             "source": sample["source"],
         }
     )
     result["text"] = result["text"].str.strip()
     result = result[result["text"].str.len() > 10].copy()
-    original = sample.loc[result.index, "text"].str.strip().str.lower()
+    original = result["original"].str.strip().str.lower()
     paraphrase = result["text"].str.lower()
     ratio = paraphrase.str.len() / original.str.len().clip(lower=1)
     keep = (paraphrase != original) & ratio.between(0.5, 2.0)

@@ -46,6 +46,10 @@ CANDIDATES = {
         "artifacts/transformer_berta_2.0.0",
         "reports/transformer_berta_metrics.json",
     ),
+    "RuBERT + paraphrases": (
+        "artifacts/transformer_rubert_para_2.0.0",
+        "reports/transformer_rubert_para_metrics.json",
+    ),
     "RuBERT cased + aug": (
         "artifacts/transformer_rubert_aug_2.0.0",
         "reports/transformer_rubert_aug_metrics.json",
