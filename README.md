@@ -426,7 +426,7 @@ black .
 | [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот, картинки |
 | [`docs/MODEL_RESEARCH.md`](docs/MODEL_RESEARCH.md) | поиск архитектур, аугментация и регуляризация |
 | [`docs/DEVLOG.md`](docs/DEVLOG.md) | дневник разработки по датам |
-| [`docs/DATASET.md`](docs/DATASET.md) | источники данных, обработка и версии датасета |
+| [`docs/report.md`](docs/report.md) | отчёт по данным: источники, обработка, версии, метрики |
 | [`docs/Model_BPMN.md`](docs/Model_BPMN.md) | место модели в процессе |
 | [`docs/Model_retrain_BPMN.md`](docs/Model_retrain_BPMN.md) | триггеры и регламент переобучения |
 | [`docs/README.md`](docs/README.md) | индекс документации |
