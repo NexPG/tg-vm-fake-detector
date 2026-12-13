@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 import torch
 from torch import nn
+from torch.nn import functional
 from torch.utils.data import DataLoader, TensorDataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -45,6 +46,9 @@ class TransformerConfig:
         patience: Сколько эпох ждать улучшения macro-F1 на валидации.
         seed: Seed для воспроизводимости.
         device: ``cuda``/``cpu``; по умолчанию выбирается автоматически.
+        label_smoothing: Сглаживание меток (регуляризация при шумных метках).
+        rdrop_weight: Вес симметричной KL-регуляризации R-Drop (0 — выключено).
+        attn_implementation: Реализация внимания (``eager``/``sdpa``).
     """
 
     model_name: str = DEFAULT_MODEL
@@ -57,6 +61,9 @@ class TransformerConfig:
     patience: int = 1
     seed: int = SEED
     device: str | None = None
+    label_smoothing: float = 0.0
+    rdrop_weight: float = 0.0
+    attn_implementation: str = "eager"
 
 
 def resolve_device(device: str | None = None) -> torch.device:
@@ -132,7 +139,7 @@ class TransformerTextModel:
         self.model = AutoModelForSequenceClassification.from_pretrained(
             self.config.model_name,
             num_labels=2,
-            attn_implementation="eager",
+            attn_implementation=self.config.attn_implementation,
         )
         self.model.to(self.device)
         self.threshold: float = 0.5
@@ -188,7 +195,9 @@ class TransformerTextModel:
                 weights.detach().cpu().numpy().round(3).tolist(),
                 frequencies.round(3).tolist(),
             )
-        criterion = nn.CrossEntropyLoss(weight=weights)
+        criterion = nn.CrossEntropyLoss(
+            weight=weights, label_smoothing=self.config.label_smoothing
+        )
 
         optimizer = torch.optim.AdamW(
             self.model.parameters(),
@@ -225,6 +234,22 @@ class TransformerTextModel:
                     input_ids=input_ids, attention_mask=attention_mask
                 ).logits
                 loss = criterion(logits, batch_labels)
+                if self.config.rdrop_weight > 0:
+                    logits_second = self.model(
+                        input_ids=input_ids, attention_mask=attention_mask
+                    ).logits
+                    loss = 0.5 * (loss + criterion(logits_second, batch_labels))
+                    log_first = functional.log_softmax(logits, dim=-1)
+                    log_second = functional.log_softmax(logits_second, dim=-1)
+                    kl = 0.5 * (
+                        functional.kl_div(
+                            log_first, log_second.exp(), reduction="batchmean"
+                        )
+                        + functional.kl_div(
+                            log_second, log_first.exp(), reduction="batchmean"
+                        )
+                    )
+                    loss = loss + self.config.rdrop_weight * kl
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
                 optimizer.step()

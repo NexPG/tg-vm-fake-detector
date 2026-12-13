@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -25,6 +26,20 @@ from fake_detector.language import detect_language, language_name
 
 logger = logging.getLogger(__name__)
 
+_PUNCT_RE = re.compile(r"[^\w\s]|_", re.UNICODE)
+
+
+def normalize_style(text: str) -> str:
+    """Приводит текст к виду «нижний регистр без пунктуации».
+
+    Args:
+        text: Исходная строка.
+
+    Returns:
+        Нормализованная строка.
+    """
+    return " ".join(_PUNCT_RE.sub(" ", text.lower()).split())
+
 
 @dataclass(frozen=True, slots=True)
 class ModelPrediction:
@@ -36,6 +51,7 @@ class ModelPrediction:
         confidence: Уверенность в диапазоне [0, 1].
         threshold: Порог, использованный моделью.
         model: Имя модели для ответа.
+        spread: Разброс вероятностей по вариантам оформления.
     """
 
     label: int
@@ -43,6 +59,7 @@ class ModelPrediction:
     confidence: float
     threshold: float
     model: str
+    spread: float = 0.0
 
 
 class Classifier(Protocol):
@@ -106,9 +123,14 @@ class TransformerClassifier:
         self._model = TransformerTextModel.load(
             directory or (Path(env) if env else default)
         )
+        self._ensemble = os.getenv("FAKE_DETECTOR_ENSEMBLE", "1") != "0"
 
     def predict(self, text: str) -> ModelPrediction:
-        """Классифицирует текст.
+        """Классифицирует текст, усредняя варианты оформления.
+
+        Модель чувствительна к регистру и пунктуации, поэтому в проде
+        считается среднее по исходному тексту, нижнему регистру и тексту
+        без пунктуации. Это убирает скачки вердикта из-за оформления.
 
         Args:
             text: Текст сообщения.
@@ -116,7 +138,16 @@ class TransformerClassifier:
         Returns:
             :class:`ModelPrediction`.
         """
-        score = float(self._model.scores([text])[0])
+        variants = [text]
+        if self._ensemble:
+            variants.append(text.lower())
+            normalized = normalize_style(text)
+            if normalized and normalized not in variants:
+                variants.append(normalized)
+            variants = list(dict.fromkeys(variants))
+        scores = [float(score) for score in self._model.scores(variants)]
+        score = sum(scores) / len(scores)
+        spread = max(scores) - min(scores)
         threshold = float(self._model.threshold)
         label = int(score >= threshold)
         return ModelPrediction(
@@ -125,6 +156,7 @@ class TransformerClassifier:
             confidence=score,
             threshold=threshold,
             model=self.name,
+            spread=spread,
         )
 
 
@@ -233,10 +265,13 @@ class ClassifyService:
         class_confidence = (
             prob_fake if prediction.label == LABEL_FAKE else 1.0 - prob_fake
         )
+        spread = float(getattr(prediction, "spread", 0.0))
+        uncertain = spread > 0.25 or abs(prob_fake - prediction.threshold) < 0.05
         logger.info(
-            "Класс: %s, P(fake)=%.3f, язык=%s",
+            "Класс: %s, P(fake)=%.3f, разброс=%.3f, язык=%s",
             CLASS_NAMES[prediction.label],
             prob_fake,
+            spread,
             language,
         )
         return {
@@ -252,6 +287,8 @@ class ClassifyService:
             "prob_fake": round(prob_fake, 6),
             "prob_real": round(1.0 - prob_fake, 6),
             "confidence": round(class_confidence, 6),
+            "style_spread": round(spread, 6),
+            "uncertain": bool(uncertain),
             "threshold": round(prediction.threshold, 6),
             "model": prediction.model,
         }

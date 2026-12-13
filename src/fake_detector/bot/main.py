@@ -67,6 +67,8 @@ def format_answer(payload: dict[str, object]) -> str:
     transcript = payload.get("transcript")
     if transcript:
         lines.append(f"Расшифровка: {transcript}")
+    if payload.get("uncertain"):
+        lines.append("Вердикт пограничный: текст можно прочитать и так, и так.")
     lines.append("")
     lines.append(DISCLAIMER)
     return "\n".join(lines)

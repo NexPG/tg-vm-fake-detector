@@ -13,6 +13,8 @@ START = "<!-- ALL_MODELS_START -->"
 END = "<!-- ALL_MODELS_END -->"
 ROBUST_START = "<!-- ROBUSTNESS_START -->"
 ROBUST_END = "<!-- ROBUSTNESS_END -->"
+OOD_START = "<!-- OOD_START -->"
+OOD_END = "<!-- OOD_END -->"
 
 
 def load(name: str) -> dict:
@@ -34,6 +36,23 @@ def fmt(value: object) -> str:
     return f"{number:.4f}"
 
 
+def transformer_validation_row(
+    name: str, report: dict, note: str
+) -> tuple[str, str, object, object, object, object, str]:
+    """Собирает строку валидации для трансформера из JSON-отчёта."""
+    history = report.get("history", [])
+    macro = max((item.get("val_macro_f1", 0.0) for item in history), default=None)
+    return (
+        name,
+        "трансформер",
+        report.get("val_accuracy"),
+        macro,
+        None,
+        None,
+        note if report else "обучается",
+    )
+
+
 def main() -> None:
     """Строит две таблицы: валидация и тест."""
     selection = load("model_selection.json")
@@ -46,7 +65,11 @@ def main() -> None:
     comparison = load("model_comparison.json")
     transformer = load("transformer_metrics.json")
     uncased = load("transformer_uncased_metrics.json")
+    conv = load("transformer_rubert_conv_metrics.json")
+    modern = load("transformer_modernbert_metrics.json")
+    berta = load("transformer_berta_metrics.json")
     robustness = load("case_robustness.json")
+    ood = load("ood_probe.json")
     final = load("final_metrics.json")
 
     oof = selection.get("oof", {})
@@ -141,6 +164,15 @@ def main() -> None:
             None,
             "эксперимент: нечувствительна к регистру" if uncased else "обучается",
         ),
+        transformer_validation_row(
+            "RuBERT conversational", conv, "разговорный русский, Telegram-стиль"
+        ),
+        transformer_validation_row(
+            "RuModernBERT",
+            modern,
+            "augment both + label smoothing + AdamW",
+        ),
+        transformer_validation_row("BERTA", berta, "соцсети, augment both"),
     ]
 
     def validation_table() -> str:
@@ -183,6 +215,23 @@ def main() -> None:
             "эксперимент: нечувствительна к регистру" if uncased else "обучается",
         )
     )
+    for title, report, note in (
+        (
+            "RuBERT conversational",
+            conv,
+            "разговорный русский, Telegram-стиль",
+        ),
+        ("RuModernBERT", modern, "augment both + label smoothing + AdamW"),
+        ("BERTA", berta, "соцсети, augment both"),
+    ):
+        test_rows.append(
+            (
+                title,
+                "трансформер",
+                report.get("test", {}),
+                note if report else "обучается",
+            )
+        )
     test_rows.append(
         (
             "Ансамбль SVM+GRU",
@@ -217,15 +266,28 @@ def main() -> None:
             "Δ регистр | Δ пунктуация |",
             "|---|---:|---:|---:|---:|---:|",
         ]
-        for key, title in (("cased", "RuBERT cased"), ("uncased", "RuBERT uncased")):
-            data = robustness.get(key, {})
+        for title, data in robustness.items():
             variants = data.get("variants", {})
+            if not variants:
+                continue
             lines.append(
                 f"| {title} | {fmt(variants.get('raw', {}).get('accuracy'))} | "
                 f"{fmt(variants.get('lower', {}).get('accuracy'))} | "
-                f"{fmt(variants.get('lower_no_punct', {}).get('accuracy'))} | "
+                f"{fmt(variants.get('no_punct', {}).get('accuracy'))} | "
                 f"{fmt(data.get('accuracy_drop_lower'))} | "
                 f"{fmt(data.get('accuracy_drop_no_punct'))} |"
+            )
+        return "\n".join(lines)
+
+    def ood_table() -> str:
+        lines = [
+            "| Модель | Accuracy | абсурд → «правда» | факт → «фейк» |",
+            "|---|---:|---:|---:|",
+        ]
+        for name, payload in ood.items():
+            lines.append(
+                f"| {name} | {payload['accuracy']:.3f} | "
+                f"{payload['absurd_as_real']} из 12 | {payload['real_as_fake']} из 12 |"
             )
         return "\n".join(lines)
 
@@ -261,6 +323,17 @@ def main() -> None:
         ]
     )
 
+    ood_block = "\n".join(
+        [
+            OOD_START,
+            ood_table(),
+            "",
+            "> Ручной набор `data/probes/ood_claims.csv`: 12 очевидных абсурдов "
+            "и 12 проверяемых фактов. Это диагностика смысла, не тест.",
+            OOD_END,
+        ]
+    )
+
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     if START in readme and END in readme:
         before, rest = readme.split(START, 1)
@@ -272,6 +345,10 @@ def main() -> None:
         before, rest = readme.split(ROBUST_START, 1)
         _, after = rest.split(ROBUST_END, 1)
         readme = before + robust_block + after
+    if OOD_START in readme and OOD_END in readme:
+        before, rest = readme.split(OOD_START, 1)
+        _, after = rest.split(OOD_END, 1)
+        readme = before + ood_block + after
     (ROOT / "README.md").write_text(readme, encoding="utf-8")
     print("README updated")
 
