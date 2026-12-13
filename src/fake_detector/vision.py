@@ -12,11 +12,12 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import uuid
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_BASE_URL = "https://opencode.ai/inference/openai/v1"
-DEFAULT_MODEL = "hy4-flash-free"
+DEFAULT_BASE_URL = "https://opencode.ai/inference/go/v1"
+DEFAULT_MODEL = "hy4-flash"
 DEFAULT_PROMPT = (
     "Опиши, что происходит на изображении, как короткое новостное сообщение. "
     "Не больше 2 предложений. Сначала главное событие, затем "
@@ -41,7 +42,7 @@ class OpenCodeVisionDescriber:
         base_url: str | None = None,
         model: str | None = None,
         timeout: float = 60.0,
-        max_tokens: int = 300,
+        max_tokens: int = 2000,
         prompt: str = DEFAULT_PROMPT,
     ) -> None:
         """Сохраняет настройки клиента.
@@ -69,6 +70,7 @@ class OpenCodeVisionDescriber:
         self.timeout = timeout
         self.max_tokens = max_tokens
         self.prompt = prompt
+        self.session_id = uuid.uuid4().hex
 
     def describe(self, image: bytes, mime_type: str = "image/jpeg") -> str:
         """Возвращает текстовое описание изображения.
@@ -109,12 +111,9 @@ class OpenCodeVisionDescriber:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            # Cloudflare на opencode.ai отсекает «пустые» клиенты.
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/130.0 Safari/537.36"
-            ),
+            "Accept": "application/json",
+            "User-Agent": "tg-vm-fake-detector/1.0",
+            "x-opencode-session": self.session_id,
         }
         url = f"{self.base_url}/chat/completions"
         try:

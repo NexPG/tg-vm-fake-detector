@@ -100,7 +100,7 @@ if not os.getenv("OPENCODE_API_KEY"):
     )
 print(
     "  INFO  OPENCODE_VISION_MODEL =",
-    os.getenv("OPENCODE_VISION_MODEL", "hy4-flash-free"),
+    os.getenv("OPENCODE_VISION_MODEL", "hy4-flash"),
 )
 
 print("\nИтог:")
