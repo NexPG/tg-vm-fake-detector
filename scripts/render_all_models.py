@@ -11,6 +11,8 @@ REPORTS = ROOT / "reports"
 
 START = "<!-- ALL_MODELS_START -->"
 END = "<!-- ALL_MODELS_END -->"
+ROBUST_START = "<!-- ROBUSTNESS_START -->"
+ROBUST_END = "<!-- ROBUSTNESS_END -->"
 
 
 def load(name: str) -> dict:
@@ -44,6 +46,7 @@ def main() -> None:
     comparison = load("model_comparison.json")
     transformer = load("transformer_metrics.json")
     uncased = load("transformer_uncased_metrics.json")
+    robustness = load("case_robustness.json")
     final = load("final_metrics.json")
 
     oof = selection.get("oof", {})
@@ -208,6 +211,24 @@ def main() -> None:
             )
         return "\n".join(lines)
 
+    def robustness_table() -> str:
+        lines = [
+            "| Модель | Исходный текст | Нижний регистр | Без пунктуации | "
+            "Δ регистр | Δ пунктуация |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for key, title in (("cased", "RuBERT cased"), ("uncased", "RuBERT uncased")):
+            data = robustness.get(key, {})
+            variants = data.get("variants", {})
+            lines.append(
+                f"| {title} | {fmt(variants.get('raw', {}).get('accuracy'))} | "
+                f"{fmt(variants.get('lower', {}).get('accuracy'))} | "
+                f"{fmt(variants.get('lower_no_punct', {}).get('accuracy'))} | "
+                f"{fmt(data.get('accuracy_drop_lower'))} | "
+                f"{fmt(data.get('accuracy_drop_no_punct'))} |"
+            )
+        return "\n".join(lines)
+
     block = "\n".join(
         [
             START,
@@ -228,6 +249,18 @@ def main() -> None:
         ]
     )
 
+    robust_block = "\n".join(
+        [
+            ROBUST_START,
+            robustness_table(),
+            "",
+            "> Accuracy на том же тесте, менялся только входной текст. "
+            "Δ — падение относительно исходного варианта. Uncased не реагирует "
+            "на регистр (Δ = 0), но остаётся чувствительной к пунктуации.",
+            ROBUST_END,
+        ]
+    )
+
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     if START in readme and END in readme:
         before, rest = readme.split(START, 1)
@@ -235,6 +268,10 @@ def main() -> None:
         readme = before + block + after
     else:
         readme += "\n\n## 🧪 Все модели, которые пробовали\n\n" + block + "\n"
+    if ROBUST_START in readme and ROBUST_END in readme:
+        before, rest = readme.split(ROBUST_START, 1)
+        _, after = rest.split(ROBUST_END, 1)
+        readme = before + robust_block + after
     (ROOT / "README.md").write_text(readme, encoding="utf-8")
     print("README updated")
 
