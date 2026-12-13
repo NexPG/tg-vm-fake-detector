@@ -17,11 +17,55 @@
 Кроме трёх моделей из ТЗ обучено ещё несколько вариантов трансформера:
 uncased, conversational, RuModernBERT, BERTA и cased с аугментацией и
 парафразами. Все прогоны с метриками — в таблице ниже. **В проде работает
-последний вариант** (`transformer_rubert_para_2.0.0`): он немного уступает
-на «сыром» тесте, но в разы устойчивее к регистру и пунктуации, что важно
-для реальных сообщений в Telegram.
+модель v2** (`transformer_v2_2.0.0`), обученная на пересобранном датасете под
+задачу «правдоподобность новостных статей»: без политики и религии, с
+заведомо фейковыми новостями про кино, пришельцев и технику. Вход
+нормализуется (нижний регистр, без пунктуации), поэтому модель регистро- и
+пунктуационно независима по построению.
 
-## 📊 Результаты на отложенном тесте
+## 🆕 Датасет v2 под задачу
+
+Старый корпус был политизирован и учил стилю источника. Для задачи
+«Определение правдоподобности новостных статей» (фейки — заведомо
+нереалистичные: съёмки фильмов, пришельцы, абсурдная техника) собрали v2:
+
+- **45 226** примеров → **train 36 167 / test 9 044**, пересечение по
+  `text_clean` — **0**.
+- Политика и религия удалены гейтом `apanc/russian-sensitive-topics`
+  (порог 0.5): осталось 58 022 из 67 546.
+- **600 синтетических фейков** (кино, пришельцы, гаджеты, наука), из них
+  477 в train и 120 в test.
+- Очистка: HTML-сущности, ссылки, дубликаты, тексты ≤3 слов; лимит 6 000
+  строк на пару `source × label`.
+- Классы: 58.1 % правда / 41.9 % фейк.
+
+```bash
+python scripts/generate_synthetic_fakes.py --count 600 --batch 50
+python scripts/build_v2_dataset.py
+```
+
+## 📊 Метрики v2 (честный сплит)
+
+| Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| LinearSVC | 0.7417 | 0.7320 | 0.7394 | 0.7515 | 0.8173 |
+| GRU | 0.7105 | 0.7028 | 0.7095 | 0.7104 | 0.7791 |
+| **RuBERT v2** | **0.7879** | **0.7841** | **0.7887** | **0.8175** | **0.8664** |
+
+Отдельно по целевой подвыборке (120 синтетических абсурдных новостей в
+тесте): RuBERT ловит **94.2 %** фейков. У старой модели v1 на тех же
+примерах — 44.2 %.
+
+Устойчивость к регистру и пунктуации у v2 — **нулевая дельта по
+построению**: и train, и inference приводят текст к нижнему регистру без
+пунктуации.
+
+**Что стоит в проде.** `transformer_v2_2.0.0` с `FAKE_DETECTOR_NORMALIZE=1`.
+Метрики ниже, чем у v1 на старом тесте, потому что v2-тест честный: другой
+сплит, без политики, с абсурдными фейками. Сравнивать 0.7879 и 0.8363
+напрямую нельзя — это разные выборки.
+
+## 📊 Результаты v1 (историческая выборка)
 
 | Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC (fake) | ROC-AUC |
 |---|---:|---:|---:|---:|---:|
@@ -32,13 +76,10 @@ uncased, conversational, RuModernBERT, BERTA и cased с аугментацие�
 Метрики: accuracy, macro-F1, weighted-F1, PR-AUC (положительный класс —
 `fake`), ROC-AUC. Тест — 13 401 пример, пересечение `text_clean` с train — 0.
 
-**Что стоит в проде.** Не самая высокая accuracy, а самый устойчивый вариант
-— RuBERT cased, дообученный с аугментацией форматирования, 8 148 парафразами
-обратным переводом, label smoothing 0.1 и weight decay 0.01. Тест: 0.8263
-accuracy, 0.8202 macro-F1, 0.8773 PR-AUC, 0.9058 ROC-AUC. На нижнем регистре
-он даёт 0.8168 против 0.7771 у обычного cased, без пунктуации — 0.8094 против
-0.7406. Подробности и цена решения — в разделах про устойчивость и
-аугментацию.
+**Внешняя проверка.** На FactButcher (341 утверждение с вердиктами
+фактчекеров) v2 даёт accuracy **0.466** — ниже случайного уровня. Это
+честный результат: модель по-прежнему оценивает стиль и правдоподобность
+формулировки, а не проверяет факты по источникам.
 
 ## 🧪 Все модели, которые пробовали
 
@@ -102,6 +143,7 @@ accuracy, 0.8202 macro-F1, 0.8773 PR-AUC, 0.9058 ROC-AUC. На нижнем ре
 <!-- OOD_START -->
 | Модель | Accuracy | абсурд → «правда» | факт → «фейк» |
 |---|---:|---:|---:|
+| v2 RuBERT | 0.417 | 5 из 12 | 9 из 12 |
 | RuBERT cased | 0.417 | 8 из 12 | 6 из 12 |
 | RuBERT uncased | 0.458 | 9 из 12 | 4 из 12 |
 | RuBERT conversational | 0.375 | 6 из 12 | 9 из 12 |
@@ -111,6 +153,10 @@ accuracy, 0.8202 macro-F1, 0.8773 PR-AUC, 0.9058 ROC-AUC. На нижнем ре
 <!-- OOD_END -->
 
 ## 🧬 Как учили смысл, а не оформление
+
+> Этот раздел описывает эксперимент на старом корпусе (v1). Для задачи
+> «правдоподобность новостей» он устарел: актуальный подход — датасет v2 и
+> нормализация входа, см. разделы выше.
 
 Обычный RuBERT цеплялся за оформление: на нижнем регистре accuracy падала
 с 0.8363 до 0.7771, без пунктуации — до 0.7406. Чтобы убрать этот короткий
@@ -190,7 +236,7 @@ Telegram: текст, голосовое или картинка
   `politics` и `religion` (порог 0.25). Работает только в проде, в обучении
   не участвует.
 - **Классификатор для бота** — **RuBERT с аугментацией и парафразами**
-  (`transformer_rubert_para_2.0.0`); обычный cased остаётся в таблице как
+  (`transformer_v2_2.0.0`); обычный cased остаётся в таблице как
   baseline. Модель задаётся в `.env` через `FAKE_DETECTOR_TRANSFORMER_DIR`.
 
 ## ✅ Что нужно
@@ -200,8 +246,8 @@ Telegram: текст, голосовое или картинка
 - `OPENCODE_API_KEY` — ключ [OpenCode Console](https://opencode.ai/console)
   (нужен для описания картинок; текст и голос работают и без него).
 - Интернет для первой загрузки Vosk, гейта, переводчика и RuBERT.
-- Локальные артефакты в `artifacts/` (`transformer_rubert_para_2.0.0`,
-  `transformer_rubert_2.0.0` и `fake_news_detector_2.0.0.joblib`) — в git они
+- Локальные артефакты в `artifacts/` (`transformer_v2_2.0.0`,
+  `transformer_rubert_para_2.0.0` и `fake_news_detector_2.0.0.joblib`) — в git они
   не входят; на чистом клоне обучите их командами ниже.
 
 ## 🚀 Быстрый старт
@@ -224,6 +270,17 @@ python scripts/train_transformer.py --augment format \
   --label-smoothing 0.1 --weight-decay 0.01 \
   --out artifacts/transformer_rubert_para_2.0.0
 python scripts/evaluate_all.py
+
+# v2: датасет под задачу и прод-модель
+python scripts/generate_synthetic_fakes.py --count 600 --batch 50
+python scripts/build_v2_dataset.py
+python scripts/train_transformer.py \
+  --train-path data/prepared_datasets/v2/train.csv \
+  --test-path data/prepared_datasets/v2/test.csv \
+  --normalize-format --label-smoothing 0.1 \
+  --out artifacts/transformer_v2_2.0.0
+python scripts/evaluate_v2_classic.py
+python scripts/train_v2_gru.py
 
 # 4. Сервер
 python -m uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
@@ -252,8 +309,9 @@ python -m fake_detector.bot.main
 | `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера для бота |
 | `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
 | `FAKE_DETECTOR_IMAGE_MODEL` | `same` | классификатор описаний картинок: `same` (RuBERT) или `svc` |
-| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_rubert_para_2.0.0` | каталог RuBERT |
+| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_v2_2.0.0` | каталог RuBERT |
 | `FAKE_DETECTOR_ENSEMBLE` | `0` | `1` — усреднять P(fake) по вариантам оформления |
+| `FAKE_DETECTOR_NORMALIZE` | `1` | `1` — приводить вход к нижнему регистру без пунктуации |
 | `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
 | `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
 | `FAKE_DETECTOR_ASR_EN_DIR` | `models/vosk/vosk-model-small-en` | английская ASR-модель |
@@ -367,6 +425,7 @@ black .
 | [`docs/model_card.md`](docs/model_card.md) | назначение, данные, метрики, ограничения |
 | [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор ТЗ: данные, модели, ASR, бот, картинки |
 | [`docs/MODEL_RESEARCH.md`](docs/MODEL_RESEARCH.md) | поиск архитектур, аугментация и регуляризация |
+| [`docs/DEVLOG.md`](docs/DEVLOG.md) | дневник разработки по датам |
 | [`docs/Model_BPMN.md`](docs/Model_BPMN.md) | место модели в процессе |
 | [`docs/Model_retrain_BPMN.md`](docs/Model_retrain_BPMN.md) | триггеры и регламент переобучения |
 | [`docs/README.md`](docs/README.md) | индекс документации |

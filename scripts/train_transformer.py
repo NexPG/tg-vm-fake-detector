@@ -196,7 +196,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--attn", default="eager", choices=("eager", "sdpa"), help="реализация внимания"
     )
+    parser.add_argument(
+        "--normalize-format",
+        action="store_true",
+        help="нижний регистр без пунктуации для train и test",
+    )
     parser.add_argument("--smoke", type=int, default=0, help="ограничить train")
+    parser.add_argument(
+        "--train-path",
+        default="data/prepared_datasets/final_train.csv",
+        help="CSV обучающей выборки",
+    )
+    parser.add_argument(
+        "--test-path",
+        default="data/prepared_datasets/final_test.csv",
+        help="CSV отложенного теста",
+    )
     parser.add_argument("--out", default="artifacts/transformer_rubert_2.0.0")
     parser.add_argument("--report", default="reports/transformer_metrics.json")
     return parser.parse_args()
@@ -224,8 +239,12 @@ def build_model(args: argparse.Namespace, **overrides: object) -> TransformerTex
 def main() -> None:
     """Обучает трансформер и сохраняет результаты."""
     args = parse_args()
-    train = load_dataset(ROOT / "data" / "prepared_datasets" / "final_train.csv")
-    test = load_dataset(ROOT / "data" / "prepared_datasets" / "final_test.csv")
+    train = load_dataset(ROOT / args.train_path)
+    test = load_dataset(ROOT / args.test_path)
+    if args.normalize_format:
+        train["text"] = train["text"].map(normalize_formatting)
+        test["text"] = test["text"].map(normalize_formatting)
+        logger.info("Формат нормализован: нижний регистр без пунктуации")
     if args.smoke:
         train = train.sample(n=args.smoke, random_state=SEED).reset_index(drop=True)
     logger.info("train=%d test=%d", len(train), len(test))
@@ -318,6 +337,7 @@ def main() -> None:
         "max_length": args.max_length,
         "augment": args.augment,
         "augment_file": args.augment_file,
+        "normalize_format": bool(args.normalize_format),
         "best_epoch": model.best_epoch,
         "learning_rate": lr,
         "threshold": threshold,

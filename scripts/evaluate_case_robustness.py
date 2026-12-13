@@ -19,6 +19,10 @@ from fake_detector.models.transformer import TransformerTextModel  # noqa: E402
 from fake_detector.service import normalize_style  # noqa: E402
 
 MODELS = {
+    "v2 RuBERT": (
+        "artifacts/transformer_v2_2.0.0",
+        "reports/v2_transformer_metrics.json",
+    ),
     "RuBERT cased": (
         "artifacts/transformer_rubert_2.0.0",
         "reports/transformer_metrics.json",
@@ -64,13 +68,14 @@ def main() -> None:
         if not artifact_path.exists() or not report_path.exists():
             print(f"{name:24s} — артефакта нет")
             continue
-        threshold = float(
-            json.loads(report_path.read_text(encoding="utf-8"))["threshold"]
-        )
+        settings = json.loads(report_path.read_text(encoding="utf-8"))
+        threshold = float(settings["threshold"])
         model = TransformerTextModel.load(artifact_path)
         model.threshold = threshold
         per_variant: dict[str, dict] = {}
         for variant, texts in variants.items():
+            if settings.get("normalize_format"):
+                texts = [normalize_style(text) for text in texts]
             scores = model.scores(texts)
             predictions = (scores >= threshold).astype(int)
             metrics = evaluate(labels, predictions, scores=scores)

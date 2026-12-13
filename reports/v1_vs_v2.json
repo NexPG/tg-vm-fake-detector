@@ -1,0 +1,50 @@
+{
+  "v1 RuBERT + paraphrases": {
+    "threshold": 0.72,
+    "all": {
+      "accuracy": 0.9341,
+      "macro_f1": 0.9316,
+      "f1_fake": 0.9187,
+      "roc_auc": 0.973,
+      "pr_auc_fake": 0.967
+    },
+    "synthetic": {
+      "accuracy": 0.4417,
+      "macro_f1": 0.3064,
+      "f1_fake": 0.6127,
+      "roc_auc": NaN,
+      "pr_auc_fake": NaN
+    },
+    "real_only": {
+      "accuracy": 0.9407,
+      "macro_f1": 0.9383,
+      "f1_fake": 0.9261,
+      "roc_auc": 0.9804,
+      "pr_auc_fake": 0.9718
+    }
+  },
+  "v2 RuBERT": {
+    "threshold": 0.4599999999999999,
+    "all": {
+      "accuracy": 0.7879,
+      "macro_f1": 0.7841,
+      "f1_fake": 0.7552,
+      "roc_auc": 0.8664,
+      "pr_auc_fake": 0.8175
+    },
+    "synthetic": {
+      "accuracy": 0.9417,
+      "macro_f1": 0.485,
+      "f1_fake": 0.97,
+      "roc_auc": NaN,
+      "pr_auc_fake": NaN
+    },
+    "real_only": {
+      "accuracy": 0.7859,
+      "macro_f1": 0.7811,
+      "f1_fake": 0.7487,
+      "roc_auc": 0.8637,
+      "pr_auc_fake": 0.8077
+    }
+  }
+}

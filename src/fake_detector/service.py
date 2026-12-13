@@ -122,7 +122,11 @@ class TransformerClassifier:
         target = directory or (Path(env) if env else default)
         self.name = Path(target).name
         self._model = TransformerTextModel.load(target)
+        override = os.getenv("FAKE_DETECTOR_THRESHOLD")
+        if override:
+            self._model.threshold = float(override)
         self._ensemble = os.getenv("FAKE_DETECTOR_ENSEMBLE", "0") != "0"
+        self._normalize = os.getenv("FAKE_DETECTOR_NORMALIZE", "0") != "0"
 
     def predict(self, text: str) -> ModelPrediction:
         """Классифицирует текст, усредняя варианты оформления.
@@ -138,7 +142,10 @@ class TransformerClassifier:
             :class:`ModelPrediction`.
         """
         variants = [text]
-        if self._ensemble:
+        if self._normalize:
+            text = normalize_style(text)
+            variants = [text]
+        elif self._ensemble:
             variants.append(text.lower())
             normalized = normalize_style(text)
             if normalized and normalized not in variants:
@@ -267,11 +274,12 @@ class ClassifyService:
         spread = float(getattr(prediction, "spread", 0.0))
         uncertain = spread > 0.25 or abs(prob_fake - prediction.threshold) < 0.05
         logger.info(
-            "Класс: %s, P(fake)=%.3f, разброс=%.3f, язык=%s",
+            "Класс: %s, P(fake)=%.3f, разброс=%.3f, язык=%s, текст=%r",
             CLASS_NAMES[prediction.label],
             prob_fake,
             spread,
             language,
+            working_text[:160],
         )
         return {
             "status": "classified",
