@@ -156,3 +156,7 @@ artifacts/_smoke_*/
 !reports/v8_xlmr_metrics.json
 !reports/v8_ru_metrics.json
 !reports/synthetic_qc.json
+!reports/v8_classic_metrics.json
+!reports/v8_gru_metrics.json
+!reports/v8_svc_confusion.json
+!reports/v8_error_examples.json

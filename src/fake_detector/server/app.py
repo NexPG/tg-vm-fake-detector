@@ -57,7 +57,6 @@ def create_app(service: ClassifyService | None = None) -> FastAPI:
             "model": instance.classifier.name,
             "gate": instance.gate is not None,
             "asr": instance.transcriber is not None,
-            "translator": instance.translator is not None,
             "vision": instance.describer is not None,
             "image_model": (
                 instance.image_classifier.name

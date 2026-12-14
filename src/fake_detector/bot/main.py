@@ -57,8 +57,6 @@ def format_answer(payload: dict[str, object]) -> str:
     label = "фейк" if payload.get("class_name") == "fake" else "правда"
     confidence = payload.get("confidence")
     lines = [f"Класс: {label}"]
-    if payload.get("translated"):
-        lines.append("Язык: английский → русский")
     if isinstance(confidence, (int, float)):
         lines.append(f"Уверенность: {confidence:.2f}")
     prob_fake = payload.get("prob_fake")

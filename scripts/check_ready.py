@@ -77,10 +77,6 @@ check(gate_present, "гейт apanc/russian-sensitive-topics в кэше HF")
 if not gate_present:
     notes.append("Гейт скачается при первом старте сервера (≈700 МБ).")
 
-translator_present = any(gate_cache.glob("models--Helsinki-NLP--opus-mt-en-ru*"))
-check(translator_present, "переводчик Helsinki-NLP/opus-mt-en-ru в кэше HF")
-if not translator_present:
-    notes.append("Переводчик скачается при первом старте сервера (≈300 МБ).")
 
 print("\nTelegram:")
 token = os.getenv("BOT_TOKEN")

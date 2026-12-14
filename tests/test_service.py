@@ -49,18 +49,6 @@ class DummyTranscriber:
         return self.text
 
 
-class DummyTranslator:
-    """Переводчик-заглушка."""
-
-    def __init__(self, translation: str) -> None:
-        self.translation = translation
-        self.calls: list[str] = []
-
-    def translate(self, text: str) -> str:
-        self.calls.append(text)
-        return self.translation
-
-
 class DummyDescriber:
     """Vision-заглушка."""
 
@@ -95,7 +83,6 @@ def test_classify_text_returns_label() -> None:
     assert result["label"] == 1
     assert result["score"] == pytest.approx(1.5)
     assert result["language"] == "ru"
-    assert result["translated"] is False
 
 
 def test_blocked_text_has_no_label() -> None:
@@ -109,20 +96,15 @@ def test_blocked_text_has_no_label() -> None:
     assert result["reason"]
 
 
-def test_english_text_is_translated() -> None:
-    """Английский текст переводится до гейта и классификатора."""
+def test_english_classified_directly() -> None:
+    """Английский текст классифицируется без перевода."""
     classifier = RecordingClassifier()
-    translator = DummyTranslator("Учёные доказали, что кофе лечит всё")
-    service = ClassifyService(
-        classifier, translator=translator, detector=lambda _: "en"
-    )
+    service = ClassifyService(classifier, detector=lambda _: "en")
     result = service.classify_text("Scientists proved that coffee cures everything")
+    assert result["status"] == "classified"
     assert result["language"] == "en"
-    assert result["translated"] is True
-    assert result["text"] == "Учёные доказали, что кофе лечит всё"
-    assert result["original_text"] == "Scientists proved that coffee cures everything"
-    assert classifier.seen == ["Учёные доказали, что кофе лечит всё"]
-    assert translator.calls == ["Scientists proved that coffee cures everything"]
+    assert result["text"] == "Scientists proved that coffee cures everything"
+    assert classifier.seen == ["Scientists proved that coffee cures everything"]
 
 
 def test_unsupported_language_rejected() -> None:
@@ -133,25 +115,6 @@ def test_unsupported_language_rejected() -> None:
     assert result["status"] == "unsupported_language"
     assert "label" not in result
     assert classifier.seen == []
-
-
-def test_english_without_translator() -> None:
-    """Без переводчика английский текст не классифицируется."""
-    service = ClassifyService(DummyClassifier(), detector=lambda _: "en")
-    result = service.classify_text("Hello world")
-    assert result["status"] == "translation_unavailable"
-
-
-def test_russian_text_not_translated() -> None:
-    """Русский текст не проходит через переводчик."""
-    translator = DummyTranslator("не должен использоваться")
-    service = ClassifyService(
-        DummyClassifier(), translator=translator, detector=lambda _: "ru"
-    )
-    result = service.classify_text("Центральный банк сохранил ставку")
-    assert result["status"] == "classified"
-    assert result["translated"] is False
-    assert translator.calls == []
 
 
 def test_empty_text_rejected() -> None:
