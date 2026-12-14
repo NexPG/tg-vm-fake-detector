@@ -25,6 +25,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from fake_detector.config import SEED
+from fake_detector.models.thresholds import best_threshold_by_metric
 
 logger = logging.getLogger(__name__)
 
@@ -335,28 +336,22 @@ class TransformerTextModel:
         return np.concatenate(result) if result else np.array([])
 
     def choose_threshold(
-        self, texts: list[str], labels: np.ndarray
+        self, texts: list[str], labels: np.ndarray, *, metric: str = "accuracy"
     ) -> tuple[float, float]:
-        """Подбирает порог по accuracy на валидации.
+        """Подбирает порог по accuracy, F1(fake) или macro-F1.
 
         Args:
             texts: Тексты валидации.
             labels: Метки валидации.
+            metric: ``accuracy``, ``f1_fake`` или ``macro_f1``.
 
         Returns:
             Кортеж ``(порог, accuracy)``.
         """
         probabilities = self.scores(texts)
-        best_threshold = 0.5
-        best_accuracy = -1.0
-        for threshold in np.linspace(0.05, 0.95, 91):
-            predictions = (probabilities >= threshold).astype(int)
-            accuracy = float((predictions == labels).mean())
-            if accuracy > best_accuracy:
-                best_accuracy = accuracy
-                best_threshold = float(threshold)
-        self.threshold = best_threshold
-        return best_threshold, best_accuracy
+        result = best_threshold_by_metric(labels, probabilities, metric=metric)
+        self.threshold = result.threshold
+        return result.threshold, result.accuracy
 
     # ── Сохранение ──────────────────────────────────────────────────────────
     def save(self, directory: str | Path) -> Path:

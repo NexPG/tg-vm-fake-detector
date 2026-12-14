@@ -29,8 +29,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--data", default="data/raw_datasets/external/factbutcher.jsonl"
     )
-    parser.add_argument("--artifact", default="artifacts/transformer_v2_2.0.0")
-    parser.add_argument("--report", default="reports/v2_transformer_metrics.json")
+    parser.add_argument("--artifact", default="artifacts/transformer_v8_xlmr_2.0.0")
+    parser.add_argument("--report", default="reports/v8_xlmr_metrics.json")
     parser.add_argument("--out", default="reports/factbutcher_eval.json")
     return parser.parse_args()
 

@@ -19,6 +19,10 @@ from fake_detector.models.transformer import TransformerTextModel  # noqa: E402
 from fake_detector.service import normalize_style  # noqa: E402
 
 CANDIDATES = {
+    "v8 XLM-R": (
+        "artifacts/transformer_v8_xlmr_2.0.0",
+        "reports/v8_xlmr_metrics.json",
+    ),
     "v2 RuBERT": (
         "artifacts/transformer_v2_2.0.0",
         "reports/v2_transformer_metrics.json",

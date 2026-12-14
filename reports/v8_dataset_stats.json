@@ -1,0 +1,34 @@
+{
+  "total": 106167,
+  "train": 84933,
+  "test": 21234,
+  "real": 63700,
+  "fake": 42467,
+  "langs": {
+    "en": 69832,
+    "ru": 36335
+  },
+  "sources": {
+    "ag_news|0": 18433,
+    "danya|0": 1768,
+    "danya|1": 91,
+    "gonzalo|0": 8145,
+    "gonzalo|1": 11057,
+    "gossipcop_fake|1": 4695,
+    "gossipcop_real|0": 9371,
+    "isot_fake|1": 7457,
+    "isot_real|0": 4946,
+    "liar|0": 2223,
+    "liar|1": 2806,
+    "panorama|1": 10267,
+    "politifact_fake|1": 409,
+    "politifact_real|0": 290,
+    "synthetic|1": 600,
+    "synthetic_llm|1": 5085,
+    "taiga_fontanka|0": 4443,
+    "taiga_kp|0": 5255,
+    "taiga_lenta|0": 4344,
+    "taiga_nplus1|0": 4482
+  },
+  "overlap": 0
+}

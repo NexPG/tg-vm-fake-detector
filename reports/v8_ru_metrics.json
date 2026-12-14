@@ -1,0 +1,29 @@
+{
+  "n": 7267,
+  "threshold": 0.5908896923065186,
+  "metrics": {
+    "accuracy": 0.9124810788495941,
+    "precision_fake": 0.9103668261562998,
+    "recall_fake": 0.8893736366469305,
+    "f1_fake": 0.8997477931904161,
+    "precision_real": 0.9140851887705711,
+    "recall_real": 0.9307540660423854,
+    "f1_real": 0.9223443223443224,
+    "macro_f1": 0.9110460577673692,
+    "weighted_f1": 0.9123660284052987,
+    "roc_auc": 0.970325189704105,
+    "pr_auc_fake": 0.9674023461468634,
+    "accuracy_ci_low": 0.9057637764107445,
+    "accuracy_ci_high": 0.9187625067639571
+  },
+  "accuracy_by_source": {
+    "danya": 0.9194,
+    "panorama": 0.8364,
+    "synthetic": 0.9167,
+    "synthetic_llm": 0.9971,
+    "taiga_fontanka": 0.9033,
+    "taiga_kp": 0.9619,
+    "taiga_lenta": 0.8986,
+    "taiga_nplus1": 0.952
+  }
+}

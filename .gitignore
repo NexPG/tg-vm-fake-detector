@@ -152,3 +152,7 @@ npm-debug.log*
 /models/
 artifacts/transformer_*/
 artifacts/_smoke_*/
+!reports/v8_dataset_stats.json
+!reports/v8_xlmr_metrics.json
+!reports/v8_ru_metrics.json
+!reports/synthetic_qc.json

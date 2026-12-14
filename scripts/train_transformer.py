@@ -178,6 +178,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--patience", type=int, default=1)
     parser.add_argument("--search", action="store_true", help="мини-поиск lr")
     parser.add_argument(
+        "--halving-search",
+        action="store_true",
+        help="двухраундовый successive halving по lr и weight decay",
+    )
+    parser.add_argument(
         "--augment",
         choices=("none", "format", "eda", "both"),
         default="none",
@@ -193,6 +198,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--rdrop", type=float, default=0.0, help="вес R-Drop")
     parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument(
+        "--select-metric",
+        default="f1_fake",
+        choices=("accuracy", "f1_fake", "macro_f1"),
+        help="метрика выбора порога на валидации",
+    )
     parser.add_argument(
         "--attn", default="eager", choices=("eager", "sdpa"), help="реализация внимания"
     )
@@ -287,6 +298,61 @@ def main() -> None:
                 lr = candidate
         logger.info("Выбран lr=%s", lr)
 
+    search_log: list[dict[str, object]] = []
+    if args.halving_search:
+
+        def run_trials(
+            configs: list[tuple[float, float]], fraction: float
+        ) -> list[tuple[float, float, float]]:
+            """Один раунд: обучает конфиги на доле данных."""
+            subset = fit.sample(frac=fraction, random_state=SEED).reset_index(drop=True)
+            results: list[tuple[float, float, float]] = []
+            for learning_rate, weight_decay in configs:
+                logger.info(
+                    "halving lr=%s wd=%s на %d примерах",
+                    learning_rate,
+                    weight_decay,
+                    len(subset),
+                )
+                probe = build_model(
+                    args,
+                    learning_rate=learning_rate,
+                    weight_decay=weight_decay,
+                    epochs=1,
+                )
+                probe_history = probe.fit(
+                    subset["text"].tolist(),
+                    subset["label"].to_numpy(),
+                    val_texts=val["text"].tolist(),
+                    val_labels=val["label"].to_numpy(),
+                )
+                score = float(probe_history[-1].get("val_macro_f1", 0.0))
+                results.append((score, learning_rate, weight_decay))
+                search_log.append(
+                    {
+                        "lr": learning_rate,
+                        "weight_decay": weight_decay,
+                        "fraction": fraction,
+                        "score": round(score, 4),
+                    }
+                )
+            return sorted(results, reverse=True)
+
+        grid = [
+            (learning_rate, weight_decay)
+            for learning_rate in (1e-5, 2e-5, 3e-5)
+            for weight_decay in (0.01, 0.05)
+        ]
+        first_round = run_trials(grid, 0.05)
+        survivors = [
+            (learning_rate, weight_decay)
+            for _, learning_rate, weight_decay in first_round[:2]
+        ]
+        second_round = run_trials(survivors, 0.15)
+        lr = float(second_round[0][1])
+        args.weight_decay = float(second_round[0][2])
+        logger.info("Halving выбрал lr=%s weight_decay=%s", lr, args.weight_decay)
+
     # ── Early stopping на групповой валидации ──────────────────────────────
     model = build_model(args, learning_rate=lr)
     history = model.fit(
@@ -296,7 +362,9 @@ def main() -> None:
         val_labels=val["label"].to_numpy(),
     )
     threshold, val_accuracy = model.choose_threshold(
-        val["text"].tolist(), val["label"].to_numpy()
+        val["text"].tolist(),
+        val["label"].to_numpy(),
+        metric=args.select_metric,
     )
     logger.info(
         "Лучшая эпоха: %d; порог %.3f; val accuracy %.4f",
@@ -342,6 +410,8 @@ def main() -> None:
         "learning_rate": lr,
         "threshold": threshold,
         "val_accuracy": val_accuracy,
+        "search_log": search_log,
+        "select_metric": args.select_metric,
         "history": history,
         "test": metrics.to_dict(),
         "confusion": matrix.tolist(),
