@@ -10,8 +10,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # Репозиторий = корень, где лежит pyproject.toml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Секреты и локальные настройки: .env не коммитится, см. .env.example
+load_dotenv(PROJECT_ROOT / ".env")
 
 # ── Метки классов ───────────────────────────────────────────────────────────
 LABEL_REAL: int = 0
@@ -55,11 +60,23 @@ N_FOLDS: int = 3
 TRAIN_RATIO: float = 0.80
 RANDOM_STATE: int = 42
 
+# ── Языки и перевод ─────────────────────────────────────────────────────────
+# той же моделью, которой переводили датасет.
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("ru", "en")
+
+# ── Гейт чувствительных тем (только инференс, не обучение) ─────────────────
+# Готовая русскоязычная модель: 393 класса-комбинации 18 тем.
+# Лицензия CC-BY-NC-SA 4.0 — использование в учебном проекте.
+GATE_MODEL: str = "apanc/russian-sensitive-topics"
+GATE_THRESHOLD: float = 0.25
+GATE_BLOCKED_TOPICS: tuple[str, ...] = ("politics", "religion")
+GATE_MAPPING_PATH: Path = PROJECT_ROOT / "configs" / "sensitive_topics_id2topic.json"
+
 # ── Порог приёмки качества (используется в ретрайне-пайплайне) ──────────────
-# Значения чуть ниже фактических метрик production-компонента
-# LinearSVC (0.7510 / 0.7436 / 0.7001). Порог — это «полоса пропуска»,
-# а не точное значение: падение ниже него означает регрессию и блокирует
-# деплой новой версии. Исследовательский ансамбль SVM+GRU даёт 0.7518.
+# Значения чуть ниже фактических метрик production-компонента LinearSVC
+# (0.7517 / 0.7423 / 0.6929). Порог — это «полоса пропуска», а не точное
+# значение: падение ниже него означает регрессию и блокирует деплой.
+# Модель для бота — RuBERT (0.8363 / 0.8333 / 0.8112 на тесте).
 MIN_TEST_ACCURACY: float = 0.74
 MIN_TEST_MACRO_F1: float = 0.73
 MIN_TEST_F1_FAKE: float = 0.68

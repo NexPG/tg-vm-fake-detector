@@ -1,158 +1,256 @@
 # tg-vm-fake-detector
 
-Бинарный классификатор текста: **абсурдный фейк (1) или правда (0)**.
-Русский и английский языки. Финальная конфигурация — взвешенный ансамбль
-TF-IDF + `LinearSVC` (0.85) и `GRU` (0.15); production-артефакт — `LinearSVC`.
+Детектор фейковых новостей для Telegram. Принимает **текст, голосовое
+сообщение или картинку** на русском или английском, распознаёт речь (Vosk),
+описывает изображение vision-моделью OpenCode, отсекает политику и религию
+гейтом и классифицирует текст как **фейк** или **правду**.
 
----
+Модель — `FacebookAI/xlm-roberta-base`: она обрабатывает русский и
+английский **напрямую**, без переводчика. Вход нормализуется (нижний
+регистр, без пунктуации), поэтому регистр и пунктуация на вердикт не влияют.
 
-## 📊 Результат на отложенной тестовой выборке
+## 📦 Финальный датасет v8
 
-| Метрика | Значение |
-|---|---|
-| Accuracy | **0.752** (95 % ДИ `[0.744, 0.759]`) |
-| Macro F1 | **0.746** |
-| Precision / Recall / F1 (фейк) | 0.715 / 0.698 / 0.706 |
-| Precision / Recall / F1 (правда) | 0.778 / 0.792 / 0.785 |
-| Размер выборки | 13 401 пример |
-| Пересечение `text_clean` train/test | **0** (в v1.0.0 было 276) |
+| Параметр | Значение |
+|---|---:|
+| Всего | **106 167** |
+| Train | 84 933 |
+| Валидация (grouped holdout, 15 % train) | 12 134 |
+| Test | 21 234 |
+| Пересечение train/test | **0** |
+| Русский / английский | 36 335 / 69 832 |
+| Правда / фейк | 63 700 / 42 467 |
 
-Оценка честная: дубли удалены из всего корпуса, разбиение групповое
-(`StratifiedGroupKFold` по стратам `label × source`, группы `text_clean`),
-порог и веса ансамбля выбраны на OOF, тест открывался один раз.
+Валидация — групповой holdout внутри train, одинаковый для всех моделей.
+Тест открывается один раз.
 
-Подробный разбор, включая провалы по доменам, — в [`model_card.md`](model_card.md).
+### Источники
 
----
+| Источник | Язык | Класс | Объём |
+|---|---|---|---:|
+| Taiga: Lenta, KP, Fontanka, nplus1 | ru | правда | 20 292 |
+| Panorama (sitemap crawl) | ru | фейк | 10 267 |
+| Danya | ru | правда/фейк | 1 652 |
+| Синтетика (`iceman-contributor-free`) | ru | фейк | 5 085 |
+| ISOT (Fake/True) | en | фейк/правда | 17 892 / 20 825 |
+| FakeNewsNet (gossipcop, politifact) | en | фейк/правда | 5 514 / 16 698 |
+| Gonzalo fake_news | en | фейк/правда | 11 057 / 7 222 |
+| AG News (sports/business/tech) | en | правда | 16 237 |
+| LIAR | en | фейк/правда | 2 806 / 1 946 |
 
-## 🚀 Быстрый старт
-
-```bash
-# 1. Установить зависимости
-poetry install
-
-# 2. Обучить модель (≈ 4 минуты на CPU)
-poetry run python -m fake_detector.cli train --version 2.0.0
-
-# 3. Выкатить в production
-poetry run python -m fake_detector.cli registry promote 2.0.0
-
-# 4. Классифицировать текст
-poetry run python -m fake_detector.cli predict "Учёные изобрели таблетку от сарказма"
-```
-
-Тяжёлые зависимости для подготовки датасета (перевод, NLI-фильтрация):
-
-```bash
-poetry install --with dataset
-```
-
----
-
-## 📁 Структура проекта
-
-```
-.
-├── src/fake_detector/          # Основной пакет
-│   ├── config.py               #   Все пути и гиперпараметры в одном месте
-│   ├── data/
-│   │   ├── cleaning.py         #   Очистка текста, лемматизация, стоп-слова
-│   │   └── datasets.py         #   Чтение сырых данных, сборка, разбиение
-│   ├── features/
-│   │   └── vectorizer.py       #   TF-IDF: словные + символьные n-граммы
-│   ├── models/
-│   │   ├── estimator.py        #   Фабрика моделей, получение скоров
-│   │   ├── neural.py           #   CNN и GRU для сравнения и ансамбля
-│   │   ├── thresholds.py       #   Подбор порога классификации
-│   │   ├── evaluate.py         #   Метрики, ДИ Уилсона, отчёт по доменам
-│   │   └── predictor.py        #   Инференс: сохранение, загрузка, explain
-│   ├── pipeline.py             # Сквозной пайплайн обучения
-│   ├── registry.py             # Версионирование моделей
-│   └── cli.py                  # Командный интерфейс
-│
-├── tests/                      # 79 тестов (pytest)
-├── code/                       # Исходные ноутбуки (EDA, trainer)
-├── data/
-│   ├── raw_datasets/           #   Сырые выгрузки (в git не попадают)
-│   └── prepared_datasets/      #   full_dataset.csv → дедупликация → final_*
-├── artifacts/                  # Обученные модели и метаданные
-├── configs/                    # model_selection.json — выбор модели и весов
-│
-├── pyproject.toml              # Poetry + настройки ruff/black/pytest
-├── .pre-commit-config.yaml     # Хуки качества кода
-├── .gitignore                  # Что не коммитить и почему
-├── .gitattributes              # Единые переводы строк
-│
-├── model_card.md               # Model Card по шаблону Google
-├── Model_BPMN.md               # Место модели в процессе
-├── Model_retrain_BPMN.md       # Процесс переобучения
-└── EXPLANATION.md              # Разбор заданий для защиты
-```
-
----
-
-## 🛠 Команды
+- Машинных переводов нет: `onion`, `gossipcop`, `pubhealth` из старого
+  корпуса исключены.
+- Политика и религия удалены гейтом `apanc/russian-sensitive-topics`
+  (порог 0.5).
+- Дедупликация по нормализованному тексту; классические модели — по
+  лемматизированному `text_clean`.
+- Синтетика: 5 150 сгенерировано, 51 почти-дубликат удалён, 5 085 после
+  гейта. В классе «фейк» — ~12 %.
 
 ```bash
-# Обучение
-python -m fake_detector.cli train --version 2.0.0
-python -m fake_detector.cli train --model cnb --version cnb-1.0.0
-python -m fake_detector.cli train --promote          # сразу в production
-
-# Инференс
-python -m fake_detector.cli predict "текст новости"
-python -m fake_detector.cli predict --file news.txt
-python -m fake_detector.cli predict --json "текст"
-python -m fake_detector.cli predict --explain "текст"  # вклад признаков
-
-# Сравнение моделей на одинаковых данных
-python -m fake_detector.cli benchmark --models svm cnb lr sgd
-
-# Управление версиями
-python -m fake_detector.cli registry list
-python -m fake_detector.cli registry promote 2.0.0
-python -m fake_detector.cli registry rollback
+python scripts/generate_synthetic_v2.py --count 5000 --batch 50 --concurrency 10
+python scripts/check_synthetic.py
+python scripts/build_multilingual_dataset.py --out-dir data/prepared_datasets/v8 --ratio 1.5
 ```
 
----
+## 🤖 Три модели и метрики
 
-## ✅ Качество кода
+| Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC (fake) | ROC-AUC | F1 (fake) |
+|---|---:|---:|---:|---:|---:|---:|
+| LinearSVC | 0.8786 | 0.8725 | 0.8781 | 0.9291 | 0.9473 | 0.8446 |
+| GRU (PyTorch) | 0.8852 | 0.8787 | 0.8843 | 0.9403 | 0.9528 | 0.8508 |
+| **XLM-R** | **0.9087** | **0.9048** | **0.9087** | **0.9612** | **0.9710** | **0.8888** |
+
+PR-AUC считается для положительного класса **fake**. XLM-R отдельно на
+русском тесте: accuracy **0.9125**, macro-F1 **0.9110**, F1(fake) **0.8997**.
+
+Выбор для бота — по валидации и F1(fake): XLM-R выигрывает по всем метрикам.
+Порог **0.591** выбран по F1(fake); `lr=3e-5`, `weight_decay=0.05` —
+победитель halving-поиска (6 конфигов → топ-2 → финал).
+
+### Матрицы ошибок (строки — истина, столбцы — прогноз)
+
+**LinearSVC**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 649 | 1 091 |
+| **true fake** | 1 487 | 7 007 |
+
+**GRU**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 845 | 895 |
+| **true fake** | 1 543 | 6 951 |
+
+**XLM-R**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 802 | 938 |
+| **true fake** | 1 000 | 7 494 |
+
+## 🔍 Разбор ошибок
+
+| Тип | Текст | Истина | Прогноз | Скор | Причина |
+|---|---|---|---:|---:|---|
+| FP | «Rapper Drake gives away US $1 million on set of God’s Plan video» | правда | фейк | 0.973 | новость в стиле сплетни, похожа на фейк |
+| FP | «Спектакль «Флатландия» вдохновил инженера на создание «гаптического сэндвича» для слепых» | правда | фейк | 0.973 | необычная лексика, звучит абсурдно |
+| FN | «Нейросеть вылечили от психического заболевания» | фейк | правда | 0.070 | абсурд подан в правдоподобном научном стиле |
+| FN | «В Мурманске похищено несколько тысяч кубометров вакуума» | фейк | правда | 0.071 | сатира без явных маркеров, похожа на новость |
+
+Ошибки концентрируются на границе «необычная, но реальная новость» и
+«абсурд в правдоподобном стиле». Поэтому в проде есть флаг `uncertain` для
+пограничных вердиктов.
+
+## 🎯 Дополнительные проверки
+
+- **OOD-проба** (12 абсурдов + 12 фактов): accuracy **0.708**, абсурдов в
+  «правде» — 5 из 12.
+- **FactButcher** (341 проверенное утверждение): accuracy **0.434** — модель
+  оценивает правдоподобность формулировки, а не проверяет факты.
+- **Регистр и пунктуация**: инвариантность по построению (нормализация
+  входа), дельта 0.
+
+Живые примеры:
+
+| Текст | Вердикт | P(fake) |
+|---|---|---:|
+| «Инопланетяне приземлились в центре Москвы» | фейк | 0.918 |
+| «В Москве открыли станцию метро до Луны» | фейк | 0.900 |
+| «Учёные выяснили, что кофе заменяет сон» | фейк | 0.975 |
+| «У машины 4 колеса» | правда | 0.091 |
+
+## 🎙 Распознавание речи
+
+Две модели Vosk (русская и английская, ONNX, `sherpa-onnx`); язык выбирается
+по уверенности распознавателей. Декодирование OGG/Opus через PyAV, внешний
+ffmpeg не нужен. Демо: `demo/asr_fake.mp3`, `demo/asr_real.mp3`,
+`demo/asr_en.mp3` и `.txt` с расшифровками.
 
 ```bash
-# Линтинг и форматирование
-ruff check .
-black .
-
-# Тесты
-pytest -q
-pytest -m "not slow"      # только быстрые тесты
-
-# Хуки (устанавливаются один раз)
-pre-commit install
-pre-commit run --all-files
+python scripts/transcribe.py demo/asr_fake.mp3
 ```
 
----
+## 🤖 Бот и сервер
+
+```text
+Telegram: текст, голосовое или картинка
+        │
+        ▼
+[бот aiogram] ──HTTP──► [сервер FastAPI]
+                              │
+                    ├─ голосовое → ASR (Vosk RU/EN)
+                    ├─ картинка → OpenCode vision → описание
+                    └─ текст
+                              │
+                    язык: ru или en (без перевода)
+                              │
+                    gate: политика / религия?
+                       ├── да  → «тему не обсуждаем»
+                       └── нет → XLM-R классификатор
+                              │
+                    класс + уверенность + P(fake)
+```
+
+- **Языки** — русский и английский; XLM-R обрабатывает оба напрямую,
+  остальные отклоняются.
+- **Изображения** — OpenCode vision описывает картинку, описание идёт
+  отдельным сообщением и классифицируется той же моделью.
+- **Гейт** — `apanc/russian-sensitive-topics`, блокирует `politics` и
+  `religion` (порог 0.25).
+- **Сервер** — FastAPI: `/classify` (text/audio/image), `/health`.
+- **Бот** — aiogram, отвечает классом, уверенностью и P(fake); для
+  пограничных случаев пишет «вердикт пограничный».
+
+## 🚀 Запуск
+
+```bash
+cp .env.example .env          # вписать BOT_TOKEN и OPENCODE_API_KEY
+poetry install --extras "ml serve bot asr"
+python scripts/download_vosk.py
+python -m uvicorn fake_detector.server.app:app --host 127.0.0.1 --port 8000
+python -m fake_detector.bot.main
+```
+
+Обучение и оценка:
+
+```bash
+python scripts/build_multilingual_dataset.py --out-dir data/prepared_datasets/v8 --ratio 1.5
+python scripts/train_transformer.py \
+  --model FacebookAI/xlm-roberta-base \
+  --train-path data/prepared_datasets/v8/train.csv \
+  --test-path data/prepared_datasets/v8/test.csv \
+  --normalize-format --halving-search --select-metric f1_fake \
+  --epochs 2 --lr 2e-5 \
+  --out artifacts/transformer_v8_xlmr_2.0.0 \
+  --report reports/v8_xlmr_metrics.json
+python scripts/evaluate_v2_classic.py --train data/prepared_datasets/v8/train.csv --test data/prepared_datasets/v8/test.csv --out reports/v8_classic_metrics.json
+python scripts/train_v2_gru.py --train data/prepared_datasets/v8/train.csv --test data/prepared_datasets/v8/test.csv --out reports/v8_gru_metrics.json
+python scripts/evaluate_ru_subset.py
+python scripts/evaluate_ood_probe.py
+python scripts/evaluate_factbutcher.py
+```
+
+## ⚙️ Переменные окружения
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `BOT_TOKEN` | — | токен Telegram-бота |
+| `OPENCODE_API_KEY` | — | ключ OpenCode для vision |
+| `OPENCODE_BASE_URL` | `https://opencode.ai/inference/go/v1` | API OpenCode Go |
+| `OPENCODE_VISION_MODEL` | `hy4-flash` | vision-модель |
+| `FAKE_DETECTOR_SERVER_URL` | `http://127.0.0.1:8000` | адрес сервера |
+| `FAKE_DETECTOR_MODEL_KIND` | `transformer` | `transformer` или `svc` |
+| `FAKE_DETECTOR_TRANSFORMER_DIR` | `artifacts/transformer_v8_xlmr_2.0.0` | каталог модели |
+| `FAKE_DETECTOR_NORMALIZE` | `1` | нормализация входа |
+| `FAKE_DETECTOR_IMAGE_MODEL` | `same` | классификатор описаний картинок |
+| `FAKE_DETECTOR_GATE` | `1` | `0` — отключить гейт |
+| `FAKE_DETECTOR_ASR` | `1` | `0` — отключить ASR |
+| `FAKE_DETECTOR_ASR_EN_DIR` | `models/vosk/vosk-model-small-en` | английская ASR |
+| `FAKE_DETECTOR_VISION` | `1` | `0` — отключить vision |
+
+## 📁 Структура
+
+```text
+src/fake_detector/
+├── data/            # очистка, сборка, split
+├── features/        # TF-IDF
+├── models/          # SVC, GRU, XLM-R, метрики, пороги
+├── audio/asr.py     # Vosk RU/EN + PyAV
+├── gate.py          # гейт чувствительных тем
+├── language.py      # определение языка (ru/en)
+├── vision.py        # описание картинок через OpenCode
+├── service.py       # язык → гейт → классификатор
+├── server/app.py    # FastAPI
+└── bot/main.py      # aiogram
+
+scripts/             # сборка данных, обучение, оценка, ASR
+docs/                # report, model_card, EXPLANATION, DEVLOG, SYNTHETIC
+artifacts/           # модели (в git не входят)
+reports/             # метрики, матрицы, ошибки
+demo/                # аудио, расшифровки, картинка
+```
 
 ## 📚 Документация
 
 | Файл | О чём |
 |---|---|
-| [`model_card.md`](model_card.md) | Назначение, данные, метрики, ограничения модели |
-| [`Model_BPMN.md`](Model_BPMN.md) | Где модель стоит в процессе модерации новостей |
-| [`Model_retrain_BPMN.md`](Model_retrain_BPMN.md) | Триггеры, обучение, проверка, деплой, откат |
-| [`EXPLANATION.md`](EXPLANATION.md) | Разбор каждого задания: что, зачем и как работает |
+| [`docs/report.md`](docs/report.md) | отчёт: данные, обработка, метрики, ошибки |
+| [`docs/model_card.md`](docs/model_card.md) | карточка модели |
+| [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор по пунктам ТЗ |
+| [`docs/SYNTHETIC.md`](docs/SYNTHETIC.md) | методика синтетики |
+| [`docs/DEVLOG.md`](docs/DEVLOG.md) | дневник разработки |
+| [`docs/Model_BPMN.md`](docs/Model_BPMN.md) | схема процесса |
+| [`docs/Model_retrain_BPMN.md`](docs/Model_retrain_BPMN.md) | регламент переобучения |
 
----
+## ⚠️ Ограничения
 
-## 📓 Исходные ноутбуки
-
-| Ноутбук | Содержание |
-|---|---|
-| `code/EDA_ru.ipynb` | Исторический EDA русской части (нужны утраченные сырые файлы) |
-| `code/EDA_en.ipynb` | Исторический EDA английской части (нужны утраченные сырые файлы) |
-| `code/prepare_full_dataset.ipynb` | **Данные**: сборка полного корпуса, качество, дедупликация, групповой split |
-| `code/trainer.ipynb` | Сравнение 6 моделей (4 линейные + CNN + GRU), подбор гиперпараметров, ансамбль |
-| `code/final_model.ipynb` | **Финальная модель**: проверка утечки, метрики, матрица ошибок, разбор ошибок |
-
-Порядок запуска: `prepare_full_dataset.ipynb` → `trainer.ipynb` → `final_model.ipynb`.
+- Модель оценивает **правдоподобность формулировки**, а не факты: на
+  FactButcher accuracy 0.434.
+- Абсурд в правдоподобном научном стиле может пройти как «правда»
+  (см. разбор ошибок).
+- Политика и религия на входе блокируются гейтом.
+- Короткие утверждения вне новостного домена («У машины 4 колеса») — вне
+  распределения, хотя модель теперь отвечает верно.

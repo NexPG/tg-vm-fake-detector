@@ -4,8 +4,8 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "fake-detector"
-version = "2.0.0"
-description = "Binary text classifier: absurd-fake news vs. truth (ru/en), MLOps-ready layout"
+version = "3.0.0"
+description = "Fake news detector for Telegram: text, voice and images with ASR, vision and a sensitive-topic gate"
 authors = [{ name = "tg-vm-fake-detector team" }]
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -19,6 +19,7 @@ dependencies = [
     "scipy>=1.11",
     "scikit-learn>=1.4",
     "joblib>=1.3",
+    "python-dotenv>=1.0",
     # --- предобработка текста ---
     "nltk>=3.8",
     "pymorphy3>=2.0",
@@ -26,20 +27,41 @@ dependencies = [
     # --- отчётность / визуализация ---
     "matplotlib>=3.8",
     # --- подготовка датасета (перевод EN->RU, NLI-фильтрация) ---
-    #         тяжёлые: ставится отдельной командой `poetry install --with dataset`
+    #         тяжёлые: ставится отдельной командой `poetry install --extras dataset`
     "tqdm>=4.66",
 ]
 
 # ── Необязательные группы зависимостей ──────────────────────────────────────
-#   poetry install --with dataset    → перевод EN->RU + NLI-фильтрация
-#   poetry install --with serve      → REST-сервис инференса
+#   poetry install --extras dataset  → перевод EN->RU + NLI-фильтрация
+#   poetry install --extras "ml serve bot asr translate" → модели, сервер, бот, ASR, перевод
 [project.optional-dependencies]
 dataset = [
     "torch>=2.2",
     "transformers>=4.40",
     "sentencepiece>=0.2",
 ]
-serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+ml = [
+    "torch>=2.2",
+    "transformers>=4.40",
+]
+asr = [
+    "sherpa-onnx>=1.10",
+    "av>=12",
+]
+translate = [
+    "langdetect>=1.0.9",
+    "sentencepiece>=0.2",
+    "sacremoses>=0.1",
+]
+serve = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+]
+bot = [
+    "aiogram>=3.7",
+    "httpx>=0.27",
+]
 
 [project.scripts]
 fake-detector = "fake_detector.cli:main"

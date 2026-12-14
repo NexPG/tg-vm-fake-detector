@@ -69,7 +69,27 @@ artifacts/
 
 # ── Сгенерированные отчёты и картинки ───────────────────────────────────────
 # ЗАЧЕМ: результаты прогонов, воспроизводимые из ноутбуков.
-reports/
+# Отчёты: тяжёлые артефакты не коммитим, но итоговые JSON — да.
+reports/*
+!reports/model_comparison.json
+!reports/error_examples.json
+!reports/transformer_metrics.json
+!reports/transformer_uncased_metrics.json
+!reports/classic_models_metrics.json
+!reports/cnn_metrics.json
+!reports/case_robustness.json
+!reports/transformer_rubert_para_metrics.json
+!reports/transformer_rubert_conv_metrics.json
+!reports/ood_probe.json
+!reports/classic_ood_probe.json
+!reports/ensemble_eval.json
+!reports/learning_curve.json
+!reports/v2_classic_metrics.json
+!reports/v2_gru_metrics.json
+!reports/v2_transformer_metrics.json
+!reports/v2_dataset_stats.json
+!reports/factbutcher_eval.json
+!reports/v1_vs_v2.json
 
 # ── Данные ─────────────────────────────────────────────────────────────────
 # Сырые датасеты НЕ коммитятся: они лицензированы и весят сотни МБ.
@@ -82,6 +102,10 @@ data/raw_datasets/*
 data/prepared_datasets/*
 !data/prepared_datasets/final_train.csv
 !data/prepared_datasets/final_test.csv
+!data/prepared_datasets/paraphrases_train.csv
+!data/prepared_datasets/v2/train.csv
+!data/prepared_datasets/v2/test.csv
+!data/prepared_datasets/v2/synthetic_fakes.csv
 
 # ── Переменные окружения и секреты ──────────────────────────────────────────
 # ЗАЧЕМ: .env может содержать пароли и токены (API-ключи, доступы к S3).
@@ -115,5 +139,24 @@ Desktop.ini
 *.log
 npm-debug.log*
 
+# ── Секреты (не коммитить) ──────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
 # ── Рабочие заметки агента (не часть поставки) ─────────────────────────────
 .memory/
+.dev-dairy/
+
+# ── Модели ASR и крупные артефакты (скачиваются/обучаются локально) ─────────
+/models/
+artifacts/transformer_*/
+artifacts/_smoke_*/
+!reports/v8_dataset_stats.json
+!reports/v8_xlmr_metrics.json
+!reports/v8_ru_metrics.json
+!reports/synthetic_qc.json
+!reports/v8_classic_metrics.json
+!reports/v8_gru_metrics.json
+!reports/v8_svc_confusion.json
+!reports/v8_error_examples.json

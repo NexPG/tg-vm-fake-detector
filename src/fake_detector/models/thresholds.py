@@ -92,6 +92,55 @@ def best_threshold_by_accuracy(
     return best
 
 
+def best_threshold_by_metric(
+    labels: pd.Series | np.ndarray,
+    scores: np.ndarray,
+    *,
+    metric: str = "accuracy",
+    size: int = THRESHOLD_GRID_SIZE,
+) -> ThresholdResult:
+    """Подбирает порог по accuracy, F1(fake) или macro-F1.
+
+    Args:
+        labels: Истинные метки 0/1.
+        scores: Непрерывные скоры «фейка».
+        metric: ``accuracy``, ``f1_fake`` или ``macro_f1``.
+        size: Число точек сетки.
+
+    Returns:
+        Лучший порог и метрики в этой точке.
+
+    Raises:
+        ValueError: Если метрика неизвестна.
+    """
+    y_true = np.asarray(labels)
+    y_score = np.asarray(scores, dtype=float)
+    grid = threshold_grid(y_score, size)
+    best: ThresholdResult | None = None
+    best_value = -1.0
+    for candidate in grid:
+        predicted = (y_score >= candidate).astype(int)
+        accuracy = float(accuracy_score(y_true, predicted))
+        f1_fake = float(f1_score(y_true, predicted, pos_label=1, zero_division=0))
+        macro = float(f1_score(y_true, predicted, average="macro", zero_division=0))
+        value = {
+            "accuracy": accuracy,
+            "f1_fake": f1_fake,
+            "macro_f1": macro,
+        }.get(metric)
+        if value is None:
+            raise ValueError(f"неизвестная метрика: {metric}")
+        if value > best_value:
+            best_value = value
+            best = ThresholdResult(
+                threshold=float(candidate),
+                accuracy=accuracy,
+                f1_fake=f1_fake,
+            )
+    assert best is not None
+    return best
+
+
 def threshold_curve(
     labels: pd.Series | np.ndarray,
     scores: np.ndarray,

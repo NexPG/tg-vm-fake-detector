@@ -1,0 +1,139 @@
+{
+  "model": "DeepPavlov/rubert-base-cased",
+  "fine_tuned": "all weights",
+  "max_length": 48,
+  "augment": "none",
+  "augment_file": null,
+  "normalize_format": true,
+  "best_epoch": 3,
+  "learning_rate": 3e-05,
+  "threshold": 0.4599999999999999,
+  "val_accuracy": 0.7915618347203406,
+  "history": [
+    {
+      "epoch": 1.0,
+      "train_loss": 0.5933803710836622,
+      "learning_rate": 2.2216278181123426e-05,
+      "val_accuracy": 0.7609831623766209,
+      "val_macro_f1": 0.7605250203842389
+    },
+    {
+      "epoch": 2.0,
+      "train_loss": 0.4483438151877977,
+      "learning_rate": 1.1108139090561711e-05,
+      "val_accuracy": 0.7878846526030578,
+      "val_macro_f1": 0.784179612767897
+    },
+    {
+      "epoch": 3.0,
+      "train_loss": 0.33063156524494336,
+      "learning_rate": 0.0,
+      "val_accuracy": 0.7909812270176118,
+      "val_macro_f1": 0.786396395154956
+    }
+  ],
+  "test": {
+    "accuracy": 0.7879256965944272,
+    "precision_fake": 0.7315203955500618,
+    "recall_fake": 0.7805328409390662,
+    "f1_fake": 0.7552322613578356,
+    "precision_real": 0.8335667133426685,
+    "recall_real": 0.7932609937178755,
+    "f1_real": 0.8129145532579009,
+    "macro_f1": 0.7840734073078682,
+    "weighted_f1": 0.7887356978185878,
+    "roc_auc": 0.8664230907883816,
+    "pr_auc_fake": 0.8174544181395478,
+    "accuracy_ci_low": 0.7793794932756237,
+    "accuracy_ci_high": 0.7962274006381689
+  },
+  "confusion": [
+    [
+      4167,
+      1086
+    ],
+    [
+      832,
+      2959
+    ]
+  ],
+  "per_source": [
+    {
+      "source": "pubhealth_test",
+      "n": 208,
+      "fake_n": 99,
+      "accuracy": 0.6442307692307693,
+      "f1_fake": 0.6574074074074074
+    },
+    {
+      "source": "pubhealth_train",
+      "n": 1665,
+      "fake_n": 757,
+      "accuracy": 0.7123123123123123,
+      "f1_fake": 0.7041383570105003
+    },
+    {
+      "source": "panorama",
+      "n": 104,
+      "fake_n": 104,
+      "accuracy": 0.7211538461538461,
+      "f1_fake": 0.8379888268156425
+    },
+    {
+      "source": "pubhealth_dev",
+      "n": 207,
+      "fake_n": 92,
+      "accuracy": 0.7391304347826086,
+      "f1_fake": 0.73
+    },
+    {
+      "source": "gossipcop",
+      "n": 1846,
+      "fake_n": 895,
+      "accuracy": 0.747020585048754,
+      "f1_fake": 0.7452264048008729
+    },
+    {
+      "source": "test_stances",
+      "n": 88,
+      "fake_n": 32,
+      "accuracy": 0.7613636363636364,
+      "f1_fake": 0.6956521739130435
+    },
+    {
+      "source": "onion_huffpost",
+      "n": 2400,
+      "fake_n": 1200,
+      "accuracy": 0.7641666666666667,
+      "f1_fake": 0.7706645056726094
+    },
+    {
+      "source": "train_stances",
+      "n": 370,
+      "fake_n": 145,
+      "accuracy": 0.7756756756756756,
+      "f1_fake": 0.7242524916943521
+    },
+    {
+      "source": "danya_train",
+      "n": 836,
+      "fake_n": 347,
+      "accuracy": 0.8767942583732058,
+      "f1_fake": 0.849194729136164
+    },
+    {
+      "source": "synthetic_absurd",
+      "n": 120,
+      "fake_n": 120,
+      "accuracy": 0.9416666666666667,
+      "f1_fake": 0.9699570815450643
+    },
+    {
+      "source": "nplus1",
+      "n": 1200,
+      "fake_n": 0,
+      "accuracy": 0.9708333333333333,
+      "f1_fake": 0.0
+    }
+  ]
+}

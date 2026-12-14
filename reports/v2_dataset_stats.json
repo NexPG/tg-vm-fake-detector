@@ -1,0 +1,33 @@
+{
+  "total": 45226,
+  "train": 36167,
+  "test": 9044,
+  "overlap": 0,
+  "class_share": {
+    "0": 0.5809,
+    "1": 0.4191
+  },
+  "sources": {
+    "danya_train|0": 2445,
+    "danya_train|1": 1732,
+    "gossipcop|0": 4764,
+    "gossipcop|1": 4478,
+    "nplus1|0": 6000,
+    "onion_huffpost|0": 6000,
+    "onion_huffpost|1": 6000,
+    "panorama|1": 517,
+    "pubhealth_dev|0": 572,
+    "pubhealth_dev|1": 461,
+    "pubhealth_test|0": 546,
+    "pubhealth_test|1": 493,
+    "pubhealth_train|0": 4541,
+    "pubhealth_train|1": 3789,
+    "synthetic_absurd|1": 597,
+    "test_stances|0": 279,
+    "test_stances|1": 162,
+    "train_stances|0": 1126,
+    "train_stances|1": 724
+  },
+  "gate_threshold": 0.5,
+  "train_ratio": 0.8
+}
