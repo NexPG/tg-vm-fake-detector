@@ -25,9 +25,7 @@ flowchart TD
 
     C --> L1{"Язык: ru или en?"}
     L1 -->|"другой"| X3["Ответ: «поддерживаются<br/>только русский и английский»"]
-    L1 -->|"en"| T["Перевод EN→RU<br/>Helsinki-NLP/opus-mt-en-ru"]
-    L1 -->|"ru"| G
-    T --> G
+    L1 -->|"ru/en"| G
 
     G["Гейт:<br/>политика / религия?"]
 
@@ -48,7 +46,6 @@ flowchart TD
     style K fill:#54A24B,color:#fff,stroke:#2f6b2a,stroke-width:2px
     style X2 fill:#B279A2,color:#fff,stroke:#6d3f5e,stroke-width:2px
     style X3 fill:#B279A2,color:#fff,stroke:#6d3f5e,stroke-width:2px
-    style T fill:#72B7B2,color:#fff,stroke:#3f6f6b,stroke-width:2px
 ```
 
 ---
@@ -86,7 +83,7 @@ flowchart TD
 
 1. Язык определяется `langdetect` с эвристиками для коротких сообщений.
 2. Русский текст идёт дальше как есть.
-3. Английский переводится EN→RU моделью `Helsinki-NLP/opus-mt-en-ru` —
+3. Язык ru/en обрабатывается XLM-R напрямую, без перевода.
    той же, что при подготовке датасета.
 4. Другой язык → ответ «Поддерживаются только русский и английский».
 5. Гейт и классификатор всегда получают русский текст.
