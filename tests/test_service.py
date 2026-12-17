@@ -145,6 +145,24 @@ def test_audio_returns_transcript() -> None:
     assert result["status"] == "classified"
 
 
+def test_audio_english_transcript_translated() -> None:
+    """Английская расшифровка ГС переводится для показа на русском."""
+
+    class Translator:
+        def translate(self, text: str) -> str:
+            return "Инопланетяне прилетели"
+
+    service = ClassifyService(
+        DummyClassifier(),
+        transcriber=DummyTranscriber("Aliens have arrived"),
+        translator=Translator(),
+        detector=lambda _: "en",
+    )
+    result = service.classify_audio(b"audio")
+    assert result["transcript"] == "Aliens have arrived"
+    assert result["transcript_ru"] == "Инопланетяне прилетели"
+
+
 def test_audio_requires_asr() -> None:
     """Без ASR аудио обработать нельзя."""
     service = ClassifyService(DummyClassifier(), detector=lambda _: "ru")

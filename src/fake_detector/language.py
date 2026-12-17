@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 
-from fake_detector.config import SUPPORTED_LANGUAGES
+from fake_detector.config import SUPPORTED_LANGUAGES, TRANSLATION_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,85 @@ def detect_language(text: str) -> str:
         return "en"
 
     return _detect(stripped) or "unknown"
+
+
+class OpusTranslator:
+    """Перевод EN→RU моделью ``Helsinki-NLP/opus-mt-en-ru``."""
+
+    def __init__(
+        self,
+        model_name: str = TRANSLATION_MODEL,
+        *,
+        device: str | None = None,
+        num_beams: int = 4,
+        max_length: int = 512,
+    ) -> None:
+        """Загружает модель.
+
+        Args:
+            model_name: Чекпоинт MarianMT.
+            device: ``cpu``/``cuda``; по умолчанию CPU.
+            num_beams: Beam search при генерации.
+            max_length: Максимальная длина перевода.
+        """
+        import torch
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        self.device = torch.device(
+            device or os.getenv("FAKE_DETECTOR_TRANSLATOR_DEVICE", "cpu")
+        )
+        self.num_beams = num_beams
+        self.max_length = max_length
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
+        self.model.to(self.device)
+        self.model.eval()
+        logger.info("Переводчик загружен: %s на %s", model_name, self.device)
+
+    def translate(self, text: str) -> str:
+        """Переводит один текст EN→RU.
+
+        Args:
+            text: Английский текст.
+
+        Returns:
+            Русский перевод (пустая строка, если переводить нечего).
+        """
+        return self.translate_batch([text])[0]
+
+    def translate_batch(self, texts: list[str]) -> list[str]:
+        """Переводит пачку текстов.
+
+        Args:
+            texts: Список английских текстов.
+
+        Returns:
+            Список переводов в том же порядке.
+        """
+        if not texts:
+            return []
+        import torch
+
+        encoded = self.tokenizer(
+            texts,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=self.max_length,
+        )
+        encoded = {key: value.to(self.device) for key, value in encoded.items()}
+        with torch.no_grad():
+            generated = self.model.generate(
+                **encoded,
+                max_length=self.max_length,
+                num_beams=self.num_beams,
+            )
+        return [
+            translation.strip()
+            for translation in self.tokenizer.batch_decode(
+                generated, skip_special_tokens=True
+            )
+        ]
 
 
 def language_name(code: str) -> str:

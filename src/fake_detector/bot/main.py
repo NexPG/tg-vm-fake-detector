@@ -110,7 +110,19 @@ def format_description(description: str) -> str:
     text = description.strip()
     if len(text) > 3000:
         text = text[:3000].rstrip() + "…"
-    return f"Описание изображения:\n{text}"
+    return f"Я вижу тут:\n{text}"
+
+
+def format_transcript(transcript: str) -> str:
+    """Форматирует расшифровку голосового для отдельного сообщения.
+
+    Args:
+        transcript: Текст расшифровки (на русском, если переведён).
+
+    Returns:
+        Сообщение «Я услышал: …».
+    """
+    return f"Я услышал:\n{transcript.strip()}"
 
 
 async def request_text(client: httpx.AsyncClient, text: str) -> dict[str, object]:
@@ -188,6 +200,10 @@ def build_dispatcher() -> Dispatcher:
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")
             return
+        transcript = payload.get("transcript")
+        if transcript:
+            heard = payload.get("transcript_ru") or transcript
+            await message.answer(format_transcript(str(heard)))
         await send_answer(message, payload)
 
     @dispatcher.message(F.photo)
