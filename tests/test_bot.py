@@ -10,6 +10,7 @@ from fake_detector.bot.main import (
     START_MESSAGE,
     format_answer,
     format_description,
+    format_transcript,
     verdict_image,
 )
 
@@ -34,8 +35,14 @@ def test_blocked_answer() -> None:
 def test_description_is_separate_message() -> None:
     """Описание картинки уходит отдельным сообщением."""
     text = format_description("На фото инопланетянин")
-    assert text.startswith("Описание изображения:")
+    assert text.startswith("Я вижу тут:")
     assert "инопланетянин" in text
+
+
+def test_transcript_message() -> None:
+    """Расшифровка голосового уходит сообщением «Я услышал»."""
+    text = format_transcript("Учёные доказали, что Земля плоская")
+    assert text == "Я услышал:\nУчёные доказали, что Земля плоская"
 
 
 def test_answer_does_not_duplicate_description() -> None:

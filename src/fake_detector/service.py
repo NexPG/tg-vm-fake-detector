@@ -175,6 +175,7 @@ class ClassifyService:
         *,
         gate: SensitiveTopicGate | None = None,
         transcriber: Any = None,
+        translator: Any = None,
         detector: Any = None,
         describer: Any = None,
         image_classifier: Classifier | None = None,
@@ -185,6 +186,8 @@ class ClassifyService:
             classifier: Классификатор фейков для текста и голоса.
             gate: Гейт чувствительных тем; ``None`` — не проверять.
             transcriber: Объект с методом ``transcribe(source) -> str``.
+            translator: Объект с методом ``translate(text) -> str``; нужен
+                только для показа англоязычной расшифровки ГС на русском.
             detector: Функция определения языка; по умолчанию
                 :func:`fake_detector.language.detect_language`.
             describer: Объект с методом ``describe(image, mime_type) -> str``.
@@ -194,6 +197,7 @@ class ClassifyService:
         self.classifier = classifier
         self.gate = gate
         self.transcriber = transcriber
+        self.translator = translator
         self.detector = detector or detect_language
         self.describer = describer
         self.image_classifier = image_classifier
@@ -301,6 +305,10 @@ class ClassifyService:
             }
         result = self.classify_text(transcript)
         result["transcript"] = transcript
+        if self.translator is not None and str(self.detector(transcript)) == "en":
+            translated = str(self.translator.translate(transcript)).strip()
+            if translated:
+                result["transcript_ru"] = translated
         return result
 
     # ── Изображение ─────────────────────────────────────────────────────────
@@ -395,6 +403,12 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         except FileNotFoundError as error:
             logger.warning("SVC для картинок недоступен: %s", error)
 
+    translator = None
+    if os.getenv("FAKE_DETECTOR_TRANSLATE_TRANSCRIPT", "1") != "0":
+        from fake_detector.language import OpusTranslator
+
+        translator = OpusTranslator()
+
     logger.info(
         "Сервис собран: модель=%s, image=%s, гейт=%s, asr=%s, vision=%s",
         classifier.name,
@@ -407,6 +421,7 @@ def build_service(settings: Settings | None = None) -> ClassifyService:
         classifier,
         gate=gate,
         transcriber=transcriber,
+        translator=translator,
         describer=describer,
         image_classifier=image_classifier,
     )
