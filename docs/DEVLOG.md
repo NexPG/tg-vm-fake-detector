@@ -103,7 +103,7 @@
 
 ## 2026-12-14 — результаты v8
 
-- XLM-R на v8: весь тест 0.9087 accuracy, macro-F1 0.9048, F1(fake) 0.8888,
+- XLM-R на v8: весь тест 0.9087 accuracy, macro-F1 0.9048, F1(fake) 0.8855,
   PR-AUC 0.9612, ROC-AUC 0.9710.
 - Только русский тест: 0.9125 accuracy, macro-F1 0.9110, F1(fake) 0.8997.
 - OOD-проба: 0.708 (было 0.417), абсурдов в «правде» — 5 из 12.
@@ -129,3 +129,14 @@
 - v8: 106 167 всего, 84 933 train / 21 234 test, RU 36 335 (фейки 16 043),
   EN 69 832, пересечение 0.
 - Обучаем XLM-R с halving-поиском и выбором порога по F1(fake).
+
+## 2026-12-17 — сравнение всех обученных моделей на v8
+
+- Собрали в одну таблицу все модели, для которых есть готовые отчёты на тесте
+  v8: XLM-R, GRU, LinearSVC, LogisticRegression, SGDClassifier, ComplementNB.
+  Новых обучений не запускали.
+- Матрицы ошибок классических моделей восстановлены из precision/recall на
+  известном тесте v8 и совпали с сохранёнными матрицами LinearSVC, GRU, XLM-R.
+- Добавили `scripts/render_all_models_v8.py`: таблица
+  `reports/v8_all_models.md/json`, графики `reports/model_comparison_v8.png` и
+  `reports/confusion_matrices_v8.png`.

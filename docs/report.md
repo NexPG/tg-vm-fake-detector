@@ -74,45 +74,86 @@ holdout внутри train; тест не участвует в выборе н�
 | Модель | Что дообучали | Настройки |
 |---|---|---|
 | LinearSVC | TF-IDF слова 1–2 + символы 3–5 | порог по F1(fake) |
+| LogisticRegression | TF-IDF слова 1–2 + символы 3–5 | порог по F1(fake) |
+| SGDClassifier | TF-IDF слова 1–2 + символы 3–5 | порог по F1(fake) |
+| ComplementNB | TF-IDF слова 1–2 + символы 3–5 | порог по F1(fake) |
 | GRU (PyTorch) | эмбеддинги + GRU + голова | 7 эпох, порог по F1(fake) |
 | XLM-R | **все веса** `FacebookAI/xlm-roberta-base` | halving: `lr=3e-5`, `wd=0.05`, 2 эпохи, early stopping |
 
 Порог всех моделей выбирался на валидации по **F1(fake)**. Для XLM-R
 halving-поиск: 6 конфигов на 5 % fit → топ-2 на 15 % → полное обучение.
+Дополнительные классические модели обучены на том же train и проверены на той
+же валидации и том же тесте v8.
 
 ## 5. Метрики на тесте
 
-| Модель | Accuracy | Macro-F1 | Weighted-F1 | PR-AUC (fake) | ROC-AUC | F1 (fake) |
-|---|---:|---:|---:|---:|---:|---:|
-| LinearSVC | 0.8786 | 0.8725 | 0.8781 | 0.9291 | 0.9473 | 0.8446 |
-| GRU | 0.8852 | 0.8787 | 0.8843 | 0.9403 | 0.9528 | 0.8508 |
-| **XLM-R** | **0.9087** | **0.9048** | **0.9087** | **0.9612** | **0.9710** | **0.8888** |
+| Модель | Семейство | Accuracy | Macro-F1 | Weighted-F1 | Precision (fake) | Recall (fake) | F1 (fake) | PR-AUC (fake) | ROC-AUC |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **XLM-R** | трансформер | **0.9087** | **0.9048** | **0.9087** | **0.8888** | **0.8823** | **0.8855** | **0.9612** | **0.9710** |
+| GRU | PyTorch | 0.8852 | 0.8787 | 0.8843 | 0.8859 | 0.8183 | 0.8508 | 0.9403 | 0.9528 |
+| LinearSVC | классика | 0.8786 | 0.8725 | 0.8781 | 0.8653 | 0.8249 | 0.8446 | 0.9291 | 0.9473 |
+| LogisticRegression | классика | 0.8773 | 0.8711 | 0.8767 | 0.8644 | 0.8222 | 0.8428 | 0.9290 | 0.9469 |
+| SGDClassifier | классика | 0.8652 | 0.8586 | 0.8647 | 0.8454 | 0.8113 | 0.8280 | 0.9140 | 0.9379 |
+| ComplementNB | классика | 0.8446 | 0.8382 | 0.8446 | 0.8048 | 0.8073 | 0.8060 | 0.9046 | 0.9269 |
 
-XLM-R только на русском тесте: accuracy 0.9125, macro-F1 0.9110,
-F1(fake) 0.8997, PR-AUC 0.9674, ROC-AUC 0.9703.
+XLM-R только на русском подмножестве теста (n = 7 267): accuracy 0.9125,
+macro-F1 0.9110, weighted-F1 0.9124, precision(fake) 0.9104, recall(fake)
+0.8894, F1(fake) 0.8997, PR-AUC 0.9674, ROC-AUC 0.9703.
+
+![Сравнение метрик всех моделей](../reports/model_comparison_v8.png)
+
+![Матрицы ошибок всех моделей](../reports/confusion_matrices_v8.png)
 
 ### Матрицы ошибок
-
-**LinearSVC**
-
-| | pred real | pred fake |
-|---|---:|---:|
-| true real | 11 649 | 1 091 |
-| true fake | 1 487 | 7 007 |
-
-**GRU**
-
-| | pred real | pred fake |
-|---|---:|---:|
-| true real | 11 845 | 895 |
-| true fake | 1 543 | 6 951 |
 
 **XLM-R**
 
 | | pred real | pred fake |
 |---|---:|---:|
-| true real | 11 802 | 938 |
-| true fake | 1 000 | 7 494 |
+| **true real** | 11 802 | 938 |
+| **true fake** | 1 000 | 7 494 |
+
+**GRU**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 845 | 895 |
+| **true fake** | 1 543 | 6 951 |
+
+**LinearSVC**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 649 | 1 091 |
+| **true fake** | 1 487 | 7 007 |
+
+**LogisticRegression**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 644 | 1 096 |
+| **true fake** | 1 510 | 6 984 |
+
+**SGDClassifier**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 480 | 1 260 |
+| **true fake** | 1 603 | 6 891 |
+
+**ComplementNB**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 11 077 | 1 663 |
+| **true fake** | 1 637 | 6 857 |
+
+**XLM-R (RU, n = 7 267)**
+
+| | pred real | pred fake |
+|---|---:|---:|
+| **true real** | 3 777 | 281 |
+| **true fake** | 355 | 2 854 |
 
 ## 6. Разбор ошибок
 
@@ -156,6 +197,7 @@ python scripts/train_v2_gru.py --train ... --test ... --out reports/v8_gru_metri
 python scripts/evaluate_ru_subset.py
 python scripts/evaluate_ood_probe.py
 python scripts/evaluate_factbutcher.py
+python scripts/render_all_models_v8.py
 ```
 
 Артефакты: `artifacts/transformer_v8_xlmr_2.0.0`, отчёты — `reports/v8_*`.
