@@ -13,10 +13,11 @@ import asyncio
 import io
 import logging
 import os
+from pathlib import Path
 
 import httpx
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message
+from aiogram.types import FSInputFile, Message
 from dotenv import load_dotenv
 
 from fake_detector.config import PROJECT_ROOT
@@ -27,6 +28,30 @@ logger = logging.getLogger(__name__)
 
 SERVER_URL = os.getenv("FAKE_DETECTOR_SERVER_URL", "http://127.0.0.1:8000")
 DISCLAIMER = "Это оценка правдоподобности текста, а не фактчекинг."
+START_MESSAGE = (
+    "Привет! У меня есть шестое чувство и я умею определять абсурд!\n"
+    "Скажи, напиши или отправь мне картинку и я покажу!"
+)
+VERDICT_IMAGES = {
+    "fake": PROJECT_ROOT / "assets" / "fake.png",
+    "real": PROJECT_ROOT / "assets" / "true.png",
+}
+
+
+def verdict_image(payload: dict[str, object]) -> Path | None:
+    """Возвращает картинку с вердиктом FAKE!/TRUE! для ответа модели.
+
+    Args:
+        payload: JSON-ответ ``/classify``.
+
+    Returns:
+        Путь к картинке или ``None``, если вердикта нет.
+    """
+    if payload.get("status") != "classified":
+        return None
+    key = "fake" if payload.get("class_name") == "fake" else "real"
+    path = VERDICT_IMAGES[key]
+    return path if path.exists() else None
 
 
 def format_answer(payload: dict[str, object]) -> str:
@@ -56,9 +81,10 @@ def format_answer(payload: dict[str, object]) -> str:
 
     label = "фейк" if payload.get("class_name") == "fake" else "правда"
     confidence = payload.get("confidence")
-    lines = [f"Класс: {label}"]
     if isinstance(confidence, (int, float)):
-        lines.append(f"Уверенность: {confidence:.2f}")
+        lines = [f"С вероятностью {confidence:.2f} я чувствую, что это {label}!"]
+    else:
+        lines = [f"Я чувствую, что это {label}!"]
     prob_fake = payload.get("prob_fake")
     if isinstance(prob_fake, (int, float)):
         lines.append(f"P(фейк): {prob_fake:.2f}")
@@ -114,16 +140,26 @@ async def request_image(client: httpx.AsyncClient, image: bytes) -> dict[str, ob
     return response.json()
 
 
+async def send_answer(message: Message, payload: dict[str, object]) -> None:
+    """Отправляет текст вердикта и картинку FAKE!/TRUE!.
+
+    Args:
+        message: Сообщение пользователя.
+        payload: JSON-ответ ``/classify``.
+    """
+    await message.answer(format_answer(payload))
+    image = verdict_image(payload)
+    if image is not None:
+        await message.answer_photo(FSInputFile(image))
+
+
 def build_dispatcher() -> Dispatcher:
     """Собирает диспетчер и обработчики."""
     dispatcher = Dispatcher()
 
     @dispatcher.message(F.text == "/start")
     async def start(message: Message) -> None:
-        await message.answer(
-            "Пришлите текст, голосовое или картинку — я оценю, "
-            "похоже ли это на фейк.\n\n" + DISCLAIMER
-        )
+        await message.answer(START_MESSAGE)
 
     @dispatcher.message(F.text)
     async def on_text(message: Message) -> None:
@@ -133,7 +169,7 @@ def build_dispatcher() -> Dispatcher:
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")
             return
-        await message.answer(format_answer(payload))
+        await send_answer(message, payload)
 
     @dispatcher.message(F.voice)
     async def on_voice(message: Message) -> None:
@@ -152,7 +188,7 @@ def build_dispatcher() -> Dispatcher:
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")
             return
-        await message.answer(format_answer(payload))
+        await send_answer(message, payload)
 
     @dispatcher.message(F.photo)
     async def on_photo(message: Message) -> None:
@@ -175,7 +211,7 @@ def build_dispatcher() -> Dispatcher:
         description = payload.get("image_description")
         if payload.get("status") == "classified" and description:
             await message.answer(format_description(str(description)))
-        await message.answer(format_answer(payload))
+        await send_answer(message, payload)
 
     return dispatcher
 

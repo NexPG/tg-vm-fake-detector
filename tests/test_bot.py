@@ -6,7 +6,12 @@ import pytest
 
 pytest.importorskip("aiogram")
 
-from fake_detector.bot.main import format_answer, format_description
+from fake_detector.bot.main import (
+    START_MESSAGE,
+    format_answer,
+    format_description,
+    verdict_image,
+)
 
 
 def test_unsupported_language_message() -> None:
@@ -63,5 +68,33 @@ def test_real_answer_shows_class_confidence() -> None:
             "prob_fake": 0.0,
         }
     )
-    assert "Уверенность: 1.00" in text
+    assert "С вероятностью 1.00 я чувствую, что это правда!" in text
     assert "P(фейк): 0.00" in text
+
+
+def test_fake_answer_phrase() -> None:
+    """Для фейка бот пишет фразу про шестое чувство."""
+    text = format_answer(
+        {
+            "status": "classified",
+            "class_name": "fake",
+            "confidence": 0.93,
+            "prob_fake": 0.93,
+        }
+    )
+    assert "С вероятностью 0.93 я чувствую, что это фейк!" in text
+
+
+def test_start_message() -> None:
+    """Приветствие рассказывает про шестое чувство."""
+    assert "шестое чувство" in START_MESSAGE
+    assert "картинку" in START_MESSAGE
+
+
+def test_verdict_images_exist() -> None:
+    """Для вердиктов есть картинки FAKE и TRUE."""
+    fake = verdict_image({"status": "classified", "class_name": "fake"})
+    real = verdict_image({"status": "classified", "class_name": "real"})
+    assert fake is not None and fake.name == "fake.png"
+    assert real is not None and real.name == "true.png"
+    assert verdict_image({"status": "blocked"}) is None
