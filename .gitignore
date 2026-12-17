@@ -160,3 +160,8 @@ artifacts/_smoke_*/
 !reports/v8_gru_metrics.json
 !reports/v8_svc_confusion.json
 !reports/v8_error_examples.json
+!reports/v8_all_models.json
+!reports/v8_all_models.md
+!reports/v8_confusion_matrices.md
+!reports/model_comparison_v8.png
+!reports/confusion_matrices_v8.png
