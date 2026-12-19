@@ -2,3 +2,6 @@ prepared_datasets/*
 raw_datasets/*
 !prepared_datasets/final_test.csv
 !prepared_datasets/final_train.csv
+!prepared_datasets/v8/
+!prepared_datasets/v8/train.csv
+!prepared_datasets/v8/test.csv
