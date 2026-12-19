@@ -28,15 +28,15 @@
 
 | Источник | Язык | Класс | Объём |
 |---|---|---|---:|
-| Taiga: Lenta, KP, Fontanka, nplus1 | ru | правда | 20 292 |
+| Taiga: Lenta, KP, Fontanka, nplus1 | ru | правда | 18 524 |
 | Panorama (sitemap crawl) | ru | фейк | 10 267 |
-| Danya | ru | правда/фейк | 1 652 |
-| Синтетика (`iceman-contributor-free`) | ru | фейк | 5 085 |
-| ISOT (Fake/True) | en | фейк/правда | 17 892 / 20 825 |
-| FakeNewsNet (gossipcop, politifact) | en | фейк/правда | 5 514 / 16 698 |
-| Gonzalo fake_news | en | фейк/правда | 11 057 / 7 222 |
-| AG News (sports/business/tech) | en | правда | 16 237 |
-| LIAR | en | фейк/правда | 2 806 / 1 946 |
+| Danya | ru | правда/фейк | 1 768 / 91 |
+| Синтетика (`synthetic_llm` + `synthetic`) | ru | фейк | 5 085 + 600 |
+| ISOT (Fake/True) | en | фейк/правда | 7 457 / 4 946 |
+| FakeNewsNet (gossipcop, politifact) | en | фейк/правда | 5 104 / 9 661 |
+| Gonzalo fake_news | en | фейк/правда | 11 057 / 8 145 |
+| AG News (sports/business/tech) | en | правда | 18 433 |
+| LIAR | en | фейк/правда | 2 806 / 2 223 |
 
 - Машинных переводов нет: `onion`, `gossipcop`, `pubhealth` из старого
   корпуса исключены.
@@ -45,7 +45,11 @@
 - Дедупликация по нормализованному тексту; классические модели — по
   лемматизированному `text_clean`.
 - Синтетика: 5 150 сгенерировано, 51 почти-дубликат удалён, 5 085 после
-  гейта. В классе «фейк» — ~12 %.
+  гейта (`synthetic_llm`) + 600 ранних синтетических фейков (`synthetic`);
+  всего 5 685 — ~13,4 % класса «фейк».
+
+Подробное описание датасета, схема CSV, полные таблицы источников и
+ограничения — [`docs/DATASET.md`](docs/DATASET.md).
 
 ```bash
 python scripts/generate_synthetic_v2.py --count 5000 --batch 50 --concurrency 10
@@ -351,6 +355,7 @@ demo/                # аудио, расшифровки, картинка
 | Файл | О чём |
 |---|---|
 | [`code/final_project.ipynb`](code/final_project.ipynb) | ноутбук для Colab: загрузка датасетов и проверка метрик |
+| [`docs/DATASET.md`](docs/DATASET.md) | карточка датасета v8: источники, схема, сплиты, ограничения |
 | [`docs/report.md`](docs/report.md) | отчёт: данные, обработка, метрики, ошибки |
 | [`docs/model_card.md`](docs/model_card.md) | карточка модели |
 | [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор по пунктам ТЗ |
