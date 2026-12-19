@@ -34,7 +34,8 @@
 
 - Провайдер: OpenCode Go, модель **`iceman-contributor-free`**
   (`reasoning_effort=low`, `temperature=1.0`, `top_p=0.95`).
-- Цель — **2 000** явно абсурдных новостей; при исчерпании лимита модели
+- В финальном запуске цель — **5 000** явно абсурдных новостей (фактически
+  сгенерировано 5 150 с запасом на фильтрацию); при исчерпании лимита модели
   генерация останавливается, другие модели не используются.
 - 12 тем по кругу: кино, пришельцы, техника, наука, космос, животные, еда,
   погода, транспорт, медицина, архитектура, спорт.
@@ -71,12 +72,29 @@ BERT не знает фактических названий и дат, поэт
 
 Если прирост только на синтетическом тесте — синтетику откатываем.
 
-## 7. Воспроизведение
+## 7. Итог для v8
+
+- Сгенерировано: **5 150** → после удаления 51 почти-дубликата (TF-IDF
+  cosine ≥ 0,9) — **5 099** → после гейта — **5 085** строк
+  `source=synthetic_llm` в v8.
+- Плюс 600 ранних синтетических фейков `source=synthetic`; итого **5 685**
+  синтетических фейков из 42 467 (~13,4 % класса «фейк»).
+- QC (`reports/synthetic_qc.json`): 0 точных дублей, 0 попаданий стоп-листа,
+  медиана 10 слов (8–13), абсурдный маркер в 47,6 %; распределение по 9
+  тематическим группам сохранено в отчёте.
+- Файлы: `data/prepared_datasets/v8/synthetic_llm.csv` (сырьё),
+  `synthetic_llm_clean.csv` (после near-dedup), `synthetic_mutation.csv`
+  (мутации — в v8 не входят).
+
+## 8. Воспроизведение
 
 ```bash
 # генерация (нужен OPENCODE_API_KEY)
-python scripts/generate_synthetic_v2.py --count 1000 --batch 25
+python scripts/generate_synthetic_v2.py --count 5000 --batch 50 --concurrency 10
+
+# QC: точные дубли, near-dedup, стоп-лист, статистика
+python scripts/check_synthetic.py
 
 # сборка датасета с синтетикой
-python scripts/build_multilingual_dataset.py --out-dir data/prepared_datasets/v8
+python scripts/build_multilingual_dataset.py --out-dir data/prepared_datasets/v8 --ratio 1.5
 ```
