@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -170,8 +171,25 @@ def plot_confusions(rows: list[dict]) -> None:
     plt.close(fig)
 
 
+def parse_args() -> argparse.Namespace:
+    """Разбирает аргументы командной строки."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--reports-dir",
+        default="reports",
+        help="каталог с JSON-отчётами v8_* (по умолчанию reports)",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
     """Собирает отчёты по уже обученным моделям v8."""
+    global REPORTS
+    args = parse_args()
+    REPORTS = Path(args.reports_dir)
+    if not REPORTS.is_absolute():
+        REPORTS = ROOT / REPORTS
+    REPORTS.mkdir(parents=True, exist_ok=True)
     n, real, fake = test_counts()
     classic = load_json("v8_classic_metrics.json")
     gru = load_json("v8_gru_metrics.json")

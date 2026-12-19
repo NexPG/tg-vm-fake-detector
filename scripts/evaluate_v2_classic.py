@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import sys
 from pathlib import Path
@@ -54,22 +55,29 @@ def main() -> None:
     fit, val = grouped_holdout(train)
     print(f"fit={len(fit)} val={len(val)} test={len(test)}")
 
-    results: dict[str, dict] = {}
+    thresholds: dict[str, float] = {}
+    bundle, X_fit = FeatureBundle.build(fit["text_clean"].tolist())
+    X_val = bundle.transform(val["text_clean"].tolist())
     for name in ("svm", "lr", "sgd", "cnb"):
         params = SELECTION["params"].get(name, {})
-        bundle, X_fit = FeatureBundle.build(fit["text_clean"].tolist())
-        X_val = bundle.transform(val["text_clean"].tolist())
         classifier = build_classifier(name, random_state=SEED, **params)
         classifier.fit(X_fit, fit["label"])
-        threshold = best_threshold_by_accuracy(
+        thresholds[name] = best_threshold_by_accuracy(
             val["label"], get_scores(classifier, X_val)
         ).threshold
+        print(f"{name:4s} threshold={thresholds[name]:.6f} (val)")
+    del bundle, X_fit, X_val
+    gc.collect()
 
-        bundle, X_train = FeatureBundle.build(train["text_clean"].tolist())
-        X_test = bundle.transform(test["text_clean"].tolist())
+    results: dict[str, dict] = {}
+    bundle, X_train = FeatureBundle.build(train["text_clean"].tolist())
+    X_test = bundle.transform(test["text_clean"].tolist())
+    for name in ("svm", "lr", "sgd", "cnb"):
+        params = SELECTION["params"].get(name, {})
         classifier = build_classifier(name, random_state=SEED, **params)
         classifier.fit(X_train, train["label"])
         scores = get_scores(classifier, X_test)
+        threshold = thresholds[name]
         metrics = evaluate(
             test["label"], (scores >= threshold).astype(int), scores=scores
         )
@@ -78,6 +86,10 @@ def main() -> None:
             f"{name:4s} acc={metrics.accuracy:.4f} macro={metrics.macro_f1:.4f} "
             f"pr={metrics.pr_auc_fake:.4f} roc={metrics.roc_auc:.4f}"
         )
+        del classifier, scores
+        gc.collect()
+    del bundle, X_train, X_test
+    gc.collect()
 
     path = ROOT / args.out
     path.parent.mkdir(parents=True, exist_ok=True)
