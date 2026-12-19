@@ -67,4 +67,5 @@ def test_prompt_has_safety_rules() -> None:
 
     assert "18+" in DEFAULT_PROMPT
     assert "мат" in DEFAULT_PROMPT
-    assert "Не больше 2" in DEFAULT_PROMPT
+    assert "одно короткое" in DEFAULT_PROMPT
+    assert "10 слов" in DEFAULT_PROMPT
