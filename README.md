@@ -277,18 +277,29 @@ python scripts/render_all_models_v8.py
 ## 📓 Ноутбук для Colab
 
 [`code/final_project.ipynb`](code/final_project.ipynb) — воспроизводимый
-ноутбук для проверки метрик и датасета v8:
+ноутбук, который **заново обучает все модели прямо в Colab** и проверяет
+метрики на тесте v8:
 
-- первая ячейка сама клонирует репозиторий `final-project` и скачивает
-  датасеты `data/prepared_datasets/v8/train.csv` и
-  `data/prepared_datasets/v8/test.csv` из репозитория GitHub (если их нет
-  рядом);
+- первая ячейка клонирует репозиторий `final-project` (или находит локальную
+  копию), скачивает датасеты `data/prepared_datasets/v8/train.csv` и
+  `test.csv` из GitHub и доустанавливает недостающие зависимости;
 - ноутбук проверяет размеры/классы/языки/пересечение train-test по датасету и
   сверяет их с `reports/v8_dataset_stats.json`;
-- метрики всех моделей пересчитываются из матриц ошибок и сверяются с
-  отчётами, выводятся таблица всех моделей, графики и матрицы ошибок;
-- обучение по умолчанию выключено (`RUN_TRAINING = False`), поэтому Run all
-  не требует GPU и не скачивает веса моделей.
+- затем заново обучает на `train.csv` и оценивает на `test.csv`:
+  классику (LinearSVC, LogisticRegression, SGDClassifier, ComplementNB),
+  GRU (PyTorch) и XLM-R (`FacebookAI/xlm-roberta-base`, все веса);
+- свежие отчёты пишутся в `reports/retrained/`, модель XLM-R — в
+  `artifacts/colab_transformer_v8_xlmr/`; эталонные отчёты из `reports/`
+  остаются для сравнения;
+- в конце выводятся таблица метрик, сравнение с эталоном, графики и все
+  матрицы ошибок.
+
+Для запуска нужен Colab с GPU: *Runtime → Change runtime type → T4 GPU*.
+Полное обучение занимает десятки минут; базовые веса
+`FacebookAI/xlm-roberta-base` (~1.1 ГБ) скачиваются с Hugging Face при старте
+обучения XLM-R. Флаг `RUN_TRAINING = True` включает переобучение;
+`XLM_R_HALVING_SEARCH = False` использует лучшие гиперпараметры с валидации
+(`lr=3e-5`, `weight_decay=0.05`) без повторного halving-поиска.
 
 ## ⚙️ Переменные окружения
 
