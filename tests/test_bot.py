@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 pytest.importorskip("aiogram")
 
 from fake_detector.bot.main import (
     START_MESSAGE,
+    describe_user,
     format_answer,
     format_description,
     format_transcript,
@@ -105,3 +108,38 @@ def test_verdict_images_exist() -> None:
     assert fake is not None and fake.name == "fake.png"
     assert real is not None and real.name == "true.png"
     assert verdict_image({"status": "blocked"}) is None
+
+
+def test_describe_user_for_logs() -> None:
+    """Лог содержит id, username, имя и chat_id отправителя."""
+    message = SimpleNamespace(
+        from_user=SimpleNamespace(
+            id=123456,
+            username="demo_user",
+            first_name="Иван",
+            last_name="Петров",
+        ),
+        chat=SimpleNamespace(id=987654),
+    )
+    label = describe_user(message)  # type: ignore[arg-type]
+    assert "user_id=123456" in label
+    assert "username=@demo_user" in label
+    assert "Иван Петров" in label
+    assert "chat_id=987654" in label
+
+
+def test_describe_user_without_username() -> None:
+    """Если username нет, лог всё равно содержит id и chat_id."""
+    message = SimpleNamespace(
+        from_user=SimpleNamespace(
+            id=42,
+            username=None,
+            first_name="Аноним",
+            last_name=None,
+        ),
+        chat=SimpleNamespace(id=42),
+    )
+    label = describe_user(message)  # type: ignore[arg-type]
+    assert "user_id=42" in label
+    assert "username=-" in label
+    assert "chat_id=42" in label
