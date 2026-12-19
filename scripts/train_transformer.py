@@ -225,6 +225,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--out", default="artifacts/transformer_rubert_2.0.0")
     parser.add_argument("--report", default="reports/transformer_metrics.json")
+    parser.add_argument(
+        "--final-config",
+        default=None,
+        help="JSON с финальными гиперпараметрами и порогом (без поиска и валидации)",
+    )
     return parser.parse_args()
 
 
@@ -250,6 +255,26 @@ def build_model(args: argparse.Namespace, **overrides: object) -> TransformerTex
 def main() -> None:
     """Обучает трансформер и сохраняет результаты."""
     args = parse_args()
+    fixed_threshold: float | None = None
+    config_path: Path | None = None
+    if args.final_config:
+        config_path = Path(args.final_config)
+        if not config_path.is_absolute():
+            config_path = ROOT / config_path
+        final_xlm_r = json.loads(config_path.read_text(encoding="utf-8"))["xlm_r"]
+        args.model = str(final_xlm_r["model"])
+        args.epochs = int(final_xlm_r["epochs"])
+        args.lr = float(final_xlm_r["lr"])
+        args.weight_decay = float(final_xlm_r["weight_decay"])
+        args.max_length = int(final_xlm_r["max_length"])
+        args.batch_size = int(final_xlm_r["batch_size"])
+        args.normalize_format = bool(
+            final_xlm_r.get("normalize_format", args.normalize_format)
+        )
+        args.select_metric = str(final_xlm_r.get("select_metric", args.select_metric))
+        fixed_threshold = float(final_xlm_r["threshold"])
+        logger.info("Финальные гиперпараметры XLM-R из %s", config_path)
+
     train = load_dataset(ROOT / args.train_path)
     test = load_dataset(ROOT / args.test_path)
     if args.normalize_format:
@@ -259,6 +284,69 @@ def main() -> None:
     if args.smoke:
         train = train.sample(n=args.smoke, random_state=SEED).reset_index(drop=True)
     logger.info("train=%d test=%d", len(train), len(test))
+
+    if fixed_threshold is not None:
+        logger.info(
+            "Обучение с фиксированными параметрами: model=%s epochs=%d lr=%s "
+            "weight_decay=%s max_length=%d batch_size=%d threshold=%.6f",
+            args.model,
+            args.epochs,
+            args.lr,
+            args.weight_decay,
+            args.max_length,
+            args.batch_size,
+            fixed_threshold,
+        )
+        final = build_model(args, learning_rate=args.lr, epochs=args.epochs)
+        train_texts = train["text"].tolist()
+        train_labels = train["label"].to_numpy()
+        history = final.fit(train_texts, train_labels)
+        final.threshold = fixed_threshold
+        out_dir = ROOT / args.out
+        final.save(out_dir)
+        logger.info("Модель сохранена: %s", out_dir)
+        scores = final.scores(test["text"].tolist())
+        predictions = (scores >= fixed_threshold).astype(int)
+        metrics = evaluate(test["label"], predictions, scores=scores)
+        matrix = confusion(test["label"], predictions)
+        by_source = per_source_report(test, predictions)
+        report = {
+            "model": args.model,
+            "fine_tuned": "all weights",
+            "max_length": args.max_length,
+            "augment": args.augment,
+            "augment_file": args.augment_file,
+            "normalize_format": bool(args.normalize_format),
+            "best_epoch": args.epochs,
+            "learning_rate": args.lr,
+            "threshold": fixed_threshold,
+            "val_accuracy": None,
+            "search_log": [],
+            "select_metric": args.select_metric,
+            "history": history,
+            "test": metrics.to_dict(),
+            "confusion": matrix.tolist(),
+            "per_source": by_source.to_dict(orient="records"),
+            "final_config": (
+                str(config_path.relative_to(ROOT))
+                if config_path is not None and config_path.is_relative_to(ROOT)
+                else str(config_path)
+            ),
+        }
+        report_path = ROOT / args.report
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print("\n=== TRANSFORMER TEST ===")
+        print(f"accuracy     : {metrics.accuracy:.4f}")
+        print(f"macro F1     : {metrics.macro_f1:.4f}")
+        print(f"weighted F1  : {metrics.weighted_f1:.4f}")
+        print(f"ROC-AUC      : {metrics.roc_auc:.4f}")
+        print(f"PR-AUC (fake): {metrics.pr_auc_fake:.4f}")
+        print("confusion    :", matrix.tolist())
+        print(f"report       : {report_path}")
+        return
 
     fit, val = grouped_holdout(train)
     logger.info("fit=%d val=%d", len(fit), len(val))

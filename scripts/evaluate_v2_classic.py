@@ -32,6 +32,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--train", default="data/prepared_datasets/v2/train.csv")
     parser.add_argument("--test", default="data/prepared_datasets/v2/test.csv")
     parser.add_argument("--out", default="reports/v2_classic_metrics.json")
+    parser.add_argument(
+        "--final-config",
+        default=None,
+        help="JSON с финальными гиперпараметрами и порогами (без подбора на валидации)",
+    )
     return parser.parse_args()
 
 
@@ -52,32 +57,48 @@ def main() -> None:
     args = parse_args()
     train = load_dataset(ROOT / args.train)
     test = load_dataset(ROOT / args.test)
-    fit, val = grouped_holdout(train)
-    print(f"fit={len(fit)} val={len(val)} test={len(test)}")
+    names = ("svm", "lr", "sgd", "cnb")
 
     thresholds: dict[str, float] = {}
-    bundle, X_fit = FeatureBundle.build(fit["text_clean"].tolist())
-    X_val = bundle.transform(val["text_clean"].tolist())
-    for name in ("svm", "lr", "sgd", "cnb"):
-        params = SELECTION["params"].get(name, {})
-        classifier = build_classifier(name, random_state=SEED, **params)
-        classifier.fit(X_fit, fit["label"])
-        thresholds[name] = best_threshold_by_accuracy(
-            val["label"], get_scores(classifier, X_val)
-        ).threshold
-        print(f"{name:4s} threshold={thresholds[name]:.6f} (val)")
-    del bundle, X_fit, X_val
-    gc.collect()
+    params_by_name: dict[str, dict] = {}
+    if args.final_config:
+        config_path = Path(args.final_config)
+        if not config_path.is_absolute():
+            config_path = ROOT / config_path
+        final_classic = json.loads(config_path.read_text(encoding="utf-8"))["classic"]
+        for name in names:
+            settings = dict(final_classic[name])
+            thresholds[name] = float(settings.pop("threshold"))
+            params_by_name[name] = settings
+        print("Финальные гиперпараметры и пороги из", config_path)
+    else:
+        fit, val = grouped_holdout(train)
+        print(f"fit={len(fit)} val={len(val)} test={len(test)}")
+        bundle, X_fit = FeatureBundle.build(fit["text_clean"].tolist())
+        X_val = bundle.transform(val["text_clean"].tolist())
+        for name in names:
+            params_by_name[name] = SELECTION["params"].get(name, {})
+            classifier = build_classifier(
+                name, random_state=SEED, **params_by_name[name]
+            )
+            classifier.fit(X_fit, fit["label"])
+            thresholds[name] = best_threshold_by_accuracy(
+                val["label"], get_scores(classifier, X_val)
+            ).threshold
+            print(f"{name:4s} threshold={thresholds[name]:.6f} (val)")
+        del bundle, X_fit, X_val
+        gc.collect()
 
     results: dict[str, dict] = {}
     bundle, X_train = FeatureBundle.build(train["text_clean"].tolist())
     X_test = bundle.transform(test["text_clean"].tolist())
-    for name in ("svm", "lr", "sgd", "cnb"):
-        params = SELECTION["params"].get(name, {})
+    for name in names:
+        params = params_by_name[name]
+        threshold = thresholds[name]
+        print(f"{name:4s} params={params} threshold={threshold:.6f}")
         classifier = build_classifier(name, random_state=SEED, **params)
         classifier.fit(X_train, train["label"])
         scores = get_scores(classifier, X_test)
-        threshold = thresholds[name]
         metrics = evaluate(
             test["label"], (scores >= threshold).astype(int), scores=scores
         )
