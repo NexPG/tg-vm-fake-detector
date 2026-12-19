@@ -11,6 +11,8 @@
 
 ### 2.1. Финальный датасет v8
 
+Полная карточка датасета: [`docs/DATASET.md`](DATASET.md).
+
 | Параметр | Значение |
 |---|---:|
 | Всего | **106 167** |
@@ -29,20 +31,20 @@ holdout внутри train; тест не участвует в выборе н�
 
 | Источник | Класс | Объём | Как получен |
 |---|---|---:|---|
-| Taiga: Lenta, KP, Fontanka, nplus1 | правда | 20 292 | [linghub.ru/static/Taiga](https://linghub.ru/static/Taiga/) |
+| Taiga: Lenta, KP, Fontanka, nplus1 | правда | 18 524 | [linghub.ru/static/Taiga](https://linghub.ru/static/Taiga/) |
 | Panorama | фейк | 10 267 | [sitemap](https://panorama.pub/sitemap.xml), crawl |
-| Danya | правда/фейк | 1 652 | исходный корпус проекта |
-| Синтетика | фейк | 5 085 | `iceman-contributor-free` (OpenCode Go) |
+| Danya | правда/фейк | 1 768 / 91 | исходный корпус проекта |
+| Синтетика (`synthetic_llm` + `synthetic`) | фейк | 5 085 + 600 | `iceman-contributor-free` (OpenCode Go) + ранняя синтетика |
 
 ### 2.3. Английские источники
 
 | Источник | Класс | Объём | Доступ |
 |---|---|---:|---|
-| ISOT (Fake/True) | фейк/правда | 17 892 / 20 825 | Kaggle, public |
-| FakeNewsNet (gossipcop, politifact) | фейк/правда | 5 514 / 16 698 | GitHub, research |
-| Gonzalo fake_news | фейк/правда | 11 057 / 7 222 | HuggingFace |
-| AG News (sports/business/tech) | правда | 16 237 | public |
-| LIAR | фейк/правда | 2 806 / 1 946 | public |
+| ISOT (Fake/True) | фейк/правда | 7 457 / 4 946 | Kaggle, public |
+| FakeNewsNet (gossipcop, politifact) | фейк/правда | 5 104 / 9 661 | GitHub, research |
+| Gonzalo fake_news | фейк/правда | 11 057 / 8 145 | HuggingFace |
+| AG News (sports/business/tech) | правда | 18 433 | public |
+| LIAR | фейк/правда | 2 806 / 2 223 | public |
 
 Машинных переводов нет. Политика и религия удалены гейтом
 `apanc/russian-sensitive-topics` (порог 0.5).
@@ -54,7 +56,8 @@ holdout внутри train; тест не участвует в выборе н�
 - 12 тем: кино, пришельцы, техника, наука, космос, животные, еда, погода,
   транспорт, медицина, архитектура, спорт.
 - 5 150 сгенерировано → 5 099 после удаления почти-дубликатов → 5 085 после
-  гейта. В классе «фейк» — ~12 %.
+  гейта (`synthetic_llm`) + 600 ранних синтетических фейков (`synthetic`);
+  всего 5 685 — ~13,4 % класса «фейк».
 - Контроль: 0 точных дублей, 0 запрещённых тем, медиана 10 слов, абсурдный
   маркер в 47.6 % (остальные — абсурд без ключевых слов).
 - Мутации чисел/дат не использовались: BERT не знает фактов, это шум.
