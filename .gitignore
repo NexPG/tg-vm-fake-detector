@@ -106,6 +106,9 @@ data/prepared_datasets/*
 !data/prepared_datasets/v2/train.csv
 !data/prepared_datasets/v2/test.csv
 !data/prepared_datasets/v2/synthetic_fakes.csv
+!data/prepared_datasets/v8/
+!data/prepared_datasets/v8/train.csv
+!data/prepared_datasets/v8/test.csv
 
 # ── Переменные окружения и секреты ──────────────────────────────────────────
 # ЗАЧЕМ: .env может содержать пароли и токены (API-ключи, доступы к S3).

@@ -185,24 +185,48 @@ python scripts/transcribe.py demo/asr_fake.mp3
 
 ## 🤖 Бот и сервер
 
-```text
-Telegram: текст, голосовое или картинка
-        │
-        ▼
-[бот aiogram] ──HTTP──► [сервер FastAPI]
-                              │
-                    ├─ голосовое → ASR (Vosk RU/EN)
-                    ├─ картинка → OpenCode vision → описание
-                    └─ текст
-                              │
-                    язык: ru или en (без перевода)
-                              │
-                    gate: политика / религия?
-                       ├── да  → «тему не обсуждаем»
-                       └── нет → XLM-R классификатор
-                              │
-                    класс + уверенность + P(fake)
+### Схема обработки запроса
+
+```mermaid
+flowchart TD
+    U["Пользователь в Telegram"] -->|"Текст"| B["Бот (aiogram)"]
+    U -->|"Голосовое (OGG/Opus)"| B
+    U -->|"Фото"| B
+    B -->|"POST /classify"| S["Сервер FastAPI"]
+
+    S -->|"Текст"| T["Текст для проверки"]
+    S -->|"Голосовое"| ASR["Vosk ASR<br/>RU / EN"]
+    ASR -->|"расшифровка"| T
+    ASR -.->|"«Я услышал: …»<br/>EN-расшифровка → перевод RU<br/>только для показа"| U
+    S -->|"Фото"| VIS["OpenCode vision<br/>описание изображения"]
+    VIS -->|"описание"| T
+    VIS -.->|"«Я вижу тут: …»"| U
+
+    T --> L{"Проверка языка:<br/>ru или en?"}
+    L -->|"другой язык"| LANG_ERR["«Поддерживаются только<br/>русский и английский.»"]
+    L -->|"ru / en"| GATE{"Антиполитика-гейт<br/>apanc/russian-sensitive-topics<br/>политика / религия?<br/>порог 0.25"}
+
+    GATE -->|"да: politics или religion"| BLOCK["«Эту тему не обсуждаем.»"]
+    GATE -->|"нет: тема чистая"| MODEL["XLM-R классификатор<br/>FacebookAI/xlm-roberta-base<br/>класс + P(fake) + уверенность"]
+
+    MODEL -->|"класс и P(fake)"| ANSWER["Ответ бота:<br/>«С вероятностью N я чувствую,<br/>что это фейк/правда!»<br/>P(фейк): …"]
+    ANSWER --> CARD["Картинка FAKE! / TRUE!<br/>+ «вердикт пограничный»<br/>если uncertain"]
+    CARD --> U
+    LANG_ERR --> U
+    BLOCK --> U
+
+    classDef model fill:#d0ebff,stroke:#1971c2,color:#000
+    classDef gate fill:#ffe8cc,stroke:#d9480f,color:#000
+    classDef stop fill:#ffc9c9,stroke:#c92a2a,color:#000
+    class MODEL model
+    class GATE gate
+    class LANG_ERR,BLOCK stop
 ```
+
+Коротко: текст/ГС/картинка превращаются в текст (ГС — через Vosk, картинка —
+через OpenCode vision), затем проверяется язык, антиполитика-гейт отсекает
+`politics` и `religion`, а чистый текст уходит в XLM-R; бот возвращает
+вердикт с вероятностью и картинку `FAKE!` или `TRUE!`.
 
 - **Языки** — русский и английский; XLM-R обрабатывает оба напрямую,
   остальные отклоняются.
@@ -250,6 +274,22 @@ python scripts/evaluate_factbutcher.py
 python scripts/render_all_models_v8.py
 ```
 
+## 📓 Ноутбук для Colab
+
+[`code/final_project.ipynb`](code/final_project.ipynb) — воспроизводимый
+ноутбук для проверки метрик и датасета v8:
+
+- первая ячейка сама клонирует репозиторий `final-project` и скачивает
+  датасеты `data/prepared_datasets/v8/train.csv` и
+  `data/prepared_datasets/v8/test.csv` из репозитория GitHub (если их нет
+  рядом);
+- ноутбук проверяет размеры/классы/языки/пересечение train-test по датасету и
+  сверяет их с `reports/v8_dataset_stats.json`;
+- метрики всех моделей пересчитываются из матриц ошибок и сверяются с
+  отчётами, выводятся таблица всех моделей, графики и матрицы ошибок;
+- обучение по умолчанию выключено (`RUN_TRAINING = False`), поэтому Run all
+  не требует GPU и не скачивает веса моделей.
+
 ## ⚙️ Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -295,6 +335,7 @@ demo/                # аудио, расшифровки, картинка
 
 | Файл | О чём |
 |---|---|
+| [`code/final_project.ipynb`](code/final_project.ipynb) | ноутбук для Colab: загрузка датасетов и проверка метрик |
 | [`docs/report.md`](docs/report.md) | отчёт: данные, обработка, метрики, ошибки |
 | [`docs/model_card.md`](docs/model_card.md) | карточка модели |
 | [`docs/EXPLANATION.md`](docs/EXPLANATION.md) | разбор по пунктам ТЗ |
