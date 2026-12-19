@@ -297,9 +297,13 @@ python scripts/render_all_models_v8.py
 Для запуска нужен Colab с GPU: *Runtime → Change runtime type → T4 GPU*.
 Полное обучение занимает десятки минут; базовые веса
 `FacebookAI/xlm-roberta-base` (~1.1 ГБ) скачиваются с Hugging Face при старте
-обучения XLM-R. Флаг `RUN_TRAINING = True` включает переобучение;
-`XLM_R_HALVING_SEARCH = False` использует лучшие гиперпараметры с валидации
-(`lr=3e-5`, `weight_decay=0.05`) без повторного halving-поиска.
+обучения XLM-R. Флаг `RUN_TRAINING = True` включает переобучение.
+
+**Подбора гиперпараметров в финальном ноутбуке нет:** все финальные
+гиперпараметры и пороги зафиксированы в
+[`configs/final_v8.json`](configs/final_v8.json) (история подбора сохранена в
+`configs/model_selection.json`, отчётах и документации). Ноутбук только
+обучает модели с этими значениями на полном `train.csv`.
 
 ## ⚙️ Переменные окружения
 

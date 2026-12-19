@@ -31,6 +31,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--test", default="data/prepared_datasets/v2/test.csv")
     parser.add_argument("--out", default="reports/v2_gru_metrics.json")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--final-config",
+        default=None,
+        help="JSON с финальными гиперпараметрами и порогом (без подбора на валидации)",
+    )
     return parser.parse_args()
 
 
@@ -51,32 +56,57 @@ def main() -> None:
     args = parse_args()
     train = load_dataset(ROOT / args.train)
     test = load_dataset(ROOT / args.test)
-    fit, val = grouped_holdout(train)
-    epochs = int(SELECTION["nn_epochs"]["rnn"])
-    print(f"fit={len(fit)} val={len(val)} test={len(test)} epochs={epochs}")
 
-    probe = fit_text_model(
-        "rnn",
-        fit["text"].tolist(),
-        fit["label"].to_numpy(),
-        val_texts=val["text"].tolist(),
-        y_val=val["label"].to_numpy(),
-        seed=SEED,
-        epochs=epochs,
-        device=args.device,
-    )
-    threshold = best_threshold_by_accuracy(
-        val["label"], probe.scores(val["text"].tolist())
-    ).threshold
+    history: list[dict[str, float]] = []
+    if args.final_config:
+        config_path = Path(args.final_config)
+        if not config_path.is_absolute():
+            config_path = ROOT / config_path
+        final_gru = json.loads(config_path.read_text(encoding="utf-8"))["gru"]
+        epochs = int(final_gru["epochs"])
+        threshold = float(final_gru["threshold"])
+        print(
+            f"Финальные гиперпараметры GRU из {config_path}: "
+            f"epochs={epochs}, threshold={threshold:.6f}; test={len(test)}"
+        )
+        model = fit_text_model(
+            "rnn",
+            train["text"].tolist(),
+            train["label"].to_numpy(),
+            seed=SEED,
+            epochs=epochs,
+            device=args.device,
+        )
+        history = model.history
+    else:
+        fit, val = grouped_holdout(train)
+        epochs = int(SELECTION["nn_epochs"]["rnn"])
+        print(f"fit={len(fit)} val={len(val)} test={len(test)} epochs={epochs}")
 
-    model = fit_text_model(
-        "rnn",
-        train["text"].tolist(),
-        train["label"].to_numpy(),
-        seed=SEED,
-        epochs=epochs,
-        device=args.device,
-    )
+        probe = fit_text_model(
+            "rnn",
+            fit["text"].tolist(),
+            fit["label"].to_numpy(),
+            val_texts=val["text"].tolist(),
+            y_val=val["label"].to_numpy(),
+            seed=SEED,
+            epochs=epochs,
+            device=args.device,
+        )
+        threshold = best_threshold_by_accuracy(
+            val["label"], probe.scores(val["text"].tolist())
+        ).threshold
+        history = probe.history
+
+        model = fit_text_model(
+            "rnn",
+            train["text"].tolist(),
+            train["label"].to_numpy(),
+            seed=SEED,
+            epochs=epochs,
+            device=args.device,
+        )
+
     scores = model.scores(test["text"].tolist())
     metrics = evaluate(test["label"], (scores >= threshold).astype(int), scores=scores)
     payload = {
@@ -85,7 +115,7 @@ def main() -> None:
         "confusion": confusion(
             test["label"], (scores >= threshold).astype(int)
         ).tolist(),
-        "history": probe.history,
+        "history": history,
     }
     path = ROOT / args.out
     path.parent.mkdir(parents=True, exist_ok=True)
