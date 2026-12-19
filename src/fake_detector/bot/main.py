@@ -27,6 +27,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 logger = logging.getLogger(__name__)
 
 SERVER_URL = os.getenv("FAKE_DETECTOR_SERVER_URL", "http://127.0.0.1:8000")
+LOG_DIR = PROJECT_ROOT / "logs"
+LOG_FILE = LOG_DIR / "bot.log"
 DISCLAIMER = "Это оценка правдоподобности текста, а не фактчекинг."
 START_MESSAGE = (
     "Привет! У меня есть шестое чувство и я умею определять абсурд!\n"
@@ -36,6 +38,43 @@ VERDICT_IMAGES = {
     "fake": PROJECT_ROOT / "assets" / "fake.png",
     "real": PROJECT_ROOT / "assets" / "true.png",
 }
+
+
+def describe_user(message: Message) -> str:
+    """Возвращает идентификатор отправителя для логов.
+
+    Args:
+        message: Входящее сообщение Telegram.
+
+    Returns:
+        Строка с ``user_id``, ``username``, именем и ``chat_id``.
+    """
+    user = message.from_user
+    chat = getattr(message, "chat", None)
+    chat_id = getattr(chat, "id", None)
+    if user is None:
+        return f"user_id=unknown username=- name='-' chat_id={chat_id}"
+    name = (
+        " ".join(part for part in (user.first_name, user.last_name) if part).strip()
+        or "-"
+    )
+    username = f"@{user.username}" if user.username else "-"
+    return f"user_id={user.id} username={username} " f"name={name!r} chat_id={chat_id}"
+
+
+def configure_logging() -> None:
+    """Настраивает логи в консоль и файл ``logs/bot.log``."""
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [
+        logging.StreamHandler(),
+        logging.FileHandler(LOG_FILE, encoding="utf-8"),
+    ]
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+        force=True,
+    )
 
 
 def verdict_image(payload: dict[str, object]) -> Path | None:
@@ -171,13 +210,20 @@ def build_dispatcher() -> Dispatcher:
 
     @dispatcher.message(F.text == "/start")
     async def start(message: Message) -> None:
+        logger.info("Запрос /start от %s", describe_user(message))
         await message.answer(START_MESSAGE)
 
     @dispatcher.message(F.text)
     async def on_text(message: Message) -> None:
+        text = message.text or ""
+        logger.info(
+            "Текст от %s: %r",
+            describe_user(message),
+            text[:300],
+        )
         try:
             async with httpx.AsyncClient(timeout=120) as client:
-                payload = await request_text(client, message.text or "")
+                payload = await request_text(client, text)
         except httpx.HTTPError:
             await message.answer("Сервер недоступен, попробуйте позже.")
             return
@@ -185,6 +231,12 @@ def build_dispatcher() -> Dispatcher:
 
     @dispatcher.message(F.voice)
     async def on_voice(message: Message) -> None:
+        logger.info(
+            "Голосовое от %s: duration=%s сек, size=%s байт",
+            describe_user(message),
+            getattr(message.voice, "duration", "?"),
+            getattr(message.voice, "file_size", "?"),
+        )
         file = await message.bot.get_file(message.voice.file_id)
         buffer = io.BytesIO()
         await message.bot.download_file(file.file_path, destination=buffer)
@@ -209,6 +261,13 @@ def build_dispatcher() -> Dispatcher:
     @dispatcher.message(F.photo)
     async def on_photo(message: Message) -> None:
         photo = message.photo[-1]
+        logger.info(
+            "Фото от %s: %sx%s, size=%s байт",
+            describe_user(message),
+            getattr(photo, "width", "?"),
+            getattr(photo, "height", "?"),
+            getattr(photo, "file_size", "?"),
+        )
         file = await message.bot.get_file(photo.file_id)
         buffer = io.BytesIO()
         await message.bot.download_file(file.file_path, destination=buffer)
@@ -244,5 +303,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     asyncio.run(main())
