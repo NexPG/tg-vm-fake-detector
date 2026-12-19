@@ -129,6 +129,43 @@ sitemap-обход (<https://panorama.pub/sitemap.xml>).
 фильтрации, дедупликации и гейта), они совпадают с
 `reports/v8_dataset_stats.json`.
 
+### 5.3. Откуда скачаны исходники и что именно взято
+
+Сырые датасеты не коммитятся в git (каталоги `data/raw_datasets/` и
+`data/prepared_datasets/*` в `.gitignore`); в репозитории лежит уже собранный
+v8. Скрипт сборки — `scripts/build_multilingual_dataset.py`.
+
+| `source` в v8 | Откуда взят датасет | Ожидаемый локальный файл | Что берём и как получены метки |
+|---|---|---|---|
+| `taiga_lenta`, `taiga_kp`, `taiga_fontanka`, `taiga_nplus1` | **Taiga** — <https://linghub.ru/static/Taiga/> (исследовательский корпус, `Lenta`, `KP`, `Fontanka`, `nplus1`) | `data/raw_datasets/taiga/extracted/{Lenta,KP,Fontanka,nplus1}.db` (SQLite) | Поле `textname` из таблицы `meta`; длина 25–180 символов, фильтр кириллицы, дедупликация, не более 10 000 на источник. Метка `0` (правда). |
+| `panorama` | **Panorama** — публичный сайт сатирических новостей <https://panorama.pub/> | `data/raw_datasets/panorama/headlines.csv` — создаётся `scripts/crawl_panorama.py` | Заголовки из sitemap <https://panorama.pub/sitemap.xml>, очистка и фильтр длины. Метка `1` (фейк). |
+| `danya` | **Danya** — корпус проекта (нативные русские новости/фейки) | `data/prepared_datasets/final_train.csv`, `data/prepared_datasets/final_test.csv` (в репозитории) | Строки `source == danya_train`, только поля `text` и `label`, дедупликация. Метки сохранены (`0` правда / `1` фейк). |
+| `synthetic_llm` | **Синтетика** через OpenCode Go (`iceman-contributor-free`) | `data/prepared_datasets/v8/synthetic_llm_clean.csv` (в репозитории; 5 099 после near-dedup) | 5 150 сгенерировано → 51 почти-дубликат удалён → 5 099 → после гейта 5 085. Метка `1` (фейк). |
+| `synthetic` | **Ранняя синтетика проекта** (600 фейков) | `data/prepared_datasets/v2/synthetic_fakes.csv` (локальный файл предшествующей итерации, не в git) | Поля `text`, `label`; метка `1` (фейк). |
+| `isot_real`, `isot_fake` | **ISOT Fake News Dataset** — <https://www.kaggle.com/datasets/clmentbisaillon/fake-and-real-news-dataset> (оригинал: <https://onlineacademiccommunity.uvic.ca/isot/>) | `data/raw_datasets/en/isot_true.csv`, `data/raw_datasets/en/isot_fake.csv` | Заголовок `title`; `True.csv` → метка `0` (`isot_real`), `Fake.csv` → метка `1` (`isot_fake`); длина 25–180 символов и дедупликация. |
+| `gossipcop_real`, `gossipcop_fake`, `politifact_real`, `politifact_fake` | **FakeNewsNet** — <https://github.com/KaiDMML/FakeNewsNet> (файлы в `dataset/`) | `data/raw_datasets/en/{gossipcop,politifact}_{real,fake}.csv` | Заголовок `title`; `*_real.csv` → метка `0`, `*_fake.csv` → метка `1`; фильтр длины 25–180 и дедупликация. |
+| `gonzalo` | **GonzaloA/fake_news** — <https://huggingface.co/datasets/GonzaloA/fake_news> | `data/raw_datasets/en/gonzalo_train.parquet` | Поле `title` как текст; исходная метка инвертируется: `1 → 0` (правда), `0 → 1` (фейк); фильтр длины 25–180. |
+| `ag_news` | **AG News** — <https://huggingface.co/datasets/fancyzhx/ag_news> (оригинал: <http://groups.di.unipi.it/~gulli/AG_corpus_of_news_articles.html>) | `data/raw_datasets/en/ag_news_train.parquet` | Классы sports/business/sci-tech, текст обрезается до `(` (заголовок без источника), длина 25–180, не более 30 000. Метка `0` (правда). |
+| `liar` | **LIAR** — <https://www.cs.ucsb.edu/~william/data/liar_dataset.zip> (также <https://huggingface.co/datasets/ucsbai/liar>) | `data/raw_datasets/en/liar_train.tsv` | Колонка `statement` (индекс 2) как текст; вердикт (индекс 1): `true`/`mostly-true` → `0`, `false`/`pants-fire` → `1`; остальные вердикты (`half-true`, `barely-true`) отбрасываются; фильтр длины 25–180 и дедупликация. |
+
+Все русские источники перед попаданием в v8 дополнительно проходят гейт
+`apanc/russian-sensitive-topics` (политика/религия); для `panorama` порог
+мягче (0.7), `synthetic_llm` проходит гейт (5 085 из 5 099), а `danya` и
+ранняя синтетика `synthetic` гейт не проходят (`GATE_SKIP`). Английские
+источники не гейтятся. Машинных переводов нет: русские тексты взяты из
+русских источников, английские — из английских.
+
+Практические ссылки и исходники:
+
+- Taiga: <https://linghub.ru/static/Taiga/>
+- Panorama: <https://panorama.pub/sitemap.xml> (краулер `scripts/crawl_panorama.py`)
+- ISOT: Kaggle `clmentbisaillon/fake-and-real-news-dataset` / UVic ISOT
+- FakeNewsNet: GitHub `KaiDMML/FakeNewsNet`, каталог `dataset/`
+- Gonzalo: Hugging Face `GonzaloA/fake_news`
+- AG News: Hugging Face `fancyzhx/ag_news` / оригинальный корпус AG
+- LIAR: `liar_dataset.zip` (UCSB) / Hugging Face `ucsbai/liar`
+- Danya и ранняя синтетика: внутренние файлы проекта
+
 ## 6. Сборка и фильтрация
 
 1. **Чистка текста**: HTML-сущности, `\xa0`, ссылки, пробелы.
